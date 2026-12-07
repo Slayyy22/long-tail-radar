@@ -52,3 +52,5 @@ app-example
 .agents/
 # The Cloudflare Worker is deployed separately
 backend/
+# Firebase service account keys: never upload
+*firebase-adminsdk*.json

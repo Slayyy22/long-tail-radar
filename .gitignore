@@ -45,3 +45,8 @@ app-example
 # generated native folders
 /ios
 /android
+
+# Firebase client config: kept out of git (it contains a Google API key) but uploaded to EAS Build
+google-services.json
+# Firebase service account keys: never commit, never upload
+*firebase-adminsdk*.json
