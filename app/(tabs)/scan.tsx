@@ -1,5 +1,5 @@
 import Clipboard from '@react-native-clipboard/clipboard'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -7,8 +7,14 @@ import { colors, t } from '@/constants/theme'
 import { extractMint } from '@/lib/scan-input'
 
 export default function ScanScreen() {
-  const [text, setText] = useState('')
-  const [error, setError] = useState('')
+  // Text shared to the app without a token address in it lands here; a new share resets the form.
+  const { shared } = useLocalSearchParams<{ shared?: string }>()
+  return <ScanForm key={shared ?? ''} shared={shared} />
+}
+
+function ScanForm({ shared }: { shared?: string }) {
+  const [text, setText] = useState(shared ?? '')
+  const [error, setError] = useState(shared ? 'No Solana token address found in what you shared.' : '')
 
   const go = (raw: string) => {
     const mint = extractMint(raw.trim())

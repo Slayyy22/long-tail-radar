@@ -20,6 +20,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="radar" options={{ title: 'Radar', tabBarIcon: icon('◎') }} />
       <Tabs.Screen name="scan" options={{ title: 'Scan', tabBarIcon: icon('⌕') }} />
+      <Tabs.Screen name="guard" options={{ title: 'Guard', tabBarIcon: icon('⛨') }} />
       <Tabs.Screen name="wallet" options={{ title: 'Wallet', tabBarIcon: icon('◈') }} />
     </Tabs>
   )

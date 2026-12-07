@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams } from 'expo-router'
 import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { Attribution } from '@/components/attribution'
 import { BuyCard } from '@/components/buy-card'
+import { GuardCard } from '@/components/guard-card'
 import { SignalRow, StatusDot } from '@/components/signal-row'
 import { colors, t } from '@/constants/theme'
 import { fetchTokenInfo, fetchTokenPools, fetchTrades, isMint } from '@/lib/coingecko'
@@ -106,6 +107,7 @@ export default function TokenScreen() {
           </View>
 
           <BuyCard mint={mint} symbol={symbol} decimals={info.data?.decimals ?? null} />
+          <GuardCard mint={mint} symbol={symbol} />
 
           <Text style={[t.dim, { fontSize: 12 }]}>
             Facts from on-chain data, not advice. A clean scan does not make a token safe; red flags are reasons to look
