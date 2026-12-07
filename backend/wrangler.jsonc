@@ -1,0 +1,17 @@
+// Long-Tail Radar backend.
+//   npx wrangler d1 create long-tail-radar            -> put the id below
+//   npx wrangler d1 execute long-tail-radar --remote --file=sql/schema.sql
+//   npx wrangler secret put COINGECKO_API_KEY      (without it the proxy uses CoinGecko's keyless onchain API)
+//   npx wrangler deploy
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "long-tail-radar",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-01",
+	"triggers": { "crons": ["* * * * *"] },
+	"observability": { "enabled": true },
+	"vars": { "COINGECKO_PLAN": "pro" },
+	"d1_databases": [
+		{ "binding": "DB", "database_name": "long-tail-radar", "database_id": "c9fb467f-38c0-4fb6-b337-3a32cd67f38d" }
+	]
+}

@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "long-tail-radar",
+    "name": "Long-Tail Radar",
     "slug": "long-tail-radar",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "long-tail-radar",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true
     },
@@ -17,9 +17,11 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.long_tail_radar"
+      "package": "com.longtailradar.app"
     },
     "web": {
       "output": "static",
@@ -52,6 +54,17 @@
     "experiments": {
       "reactCompiler": true,
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "6873b9fb-d9f1-48dc-b2ca-7acd8ecea6e4"
+      }
+    },
+    "owner": "fr33m4n365"
   }
 }

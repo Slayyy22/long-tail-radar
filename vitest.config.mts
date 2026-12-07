@@ -25,5 +25,7 @@ export default defineConfig({
       reporter: ['text', 'lcov'],
     },
     include: ['**/*.test.{ts,tsx}'],
+    // The Worker in backend/ has its own tests (cd backend && npm test).
+    exclude: ['**/node_modules/**', 'backend/**'],
   },
 })

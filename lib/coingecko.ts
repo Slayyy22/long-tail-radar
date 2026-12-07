@@ -1,0 +1,260 @@
+// CoinGecko onchain data for Solana, read through our backend proxy (see constants/radar-config.ts).
+// The parsers are plain functions so they can be tested without a network.
+
+import { BACKEND_URL, NETWORK } from '@/constants/radar-config'
+
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+export const isMint = (s: string) => BASE58.test(s)
+
+export class DataError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+/** Our backend (adds the API key server-side), or CoinGecko's keyless onchain API until it is set. */
+const base = () => (BACKEND_URL ? `${BACKEND_URL}/onchain` : 'https://api.geckoterminal.com/api/v2')
+
+async function get(path: string, query: Record<string, string> = {}): Promise<any> {
+  const q = new URLSearchParams(query).toString()
+  const res = await fetch(`${base()}/networks/${NETWORK}${path}${q ? '?' + q : ''}`)
+  if (res.status === 429) throw new DataError(429, 'Rate limited, try again in a moment')
+  if (res.status === 404) throw new DataError(404, 'Not found on CoinGecko')
+  if (!res.ok) throw new DataError(res.status, `Data request failed (${res.status})`)
+  return res.json()
+}
+
+const num = (v: unknown): number | null => {
+  if (v == null || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+const ts = (iso: unknown): number | null => {
+  const t = typeof iso === 'string' ? Date.parse(iso) : NaN
+  return Number.isFinite(t) ? Math.floor(t / 1000) : null
+}
+const addressFromId = (id: unknown) => (typeof id === 'string' ? id.replace(/^solana_/, '') : '')
+
+// ---------------------------------------------------------------- radar (pool lists)
+
+export interface RadarPool {
+  pool: string
+  name: string
+  dex: string
+  mint: string
+  symbol: string
+  tokenName: string
+  imageUrl: string | null
+  priceUsd: number | null
+  liquidityUsd: number | null
+  marketCapUsd: number | null
+  createdAt: number | null
+  change1h: number | null
+  change24h: number | null
+  volume1h: number | null
+  volume24h: number | null
+  buys1h: number
+  sells1h: number
+  buyers1h: number
+  sellers1h: number
+}
+
+export function parseRadarPools(json: any): RadarPool[] {
+  const tokens = new Map<string, any>()
+  for (const inc of (json?.included ?? []) as any[]) if (inc?.type === 'token') tokens.set(inc.id, inc.attributes ?? {})
+  const out: RadarPool[] = []
+  for (const p of (json?.data ?? []) as any[]) {
+    const a = p?.attributes ?? {}
+    const baseId = p?.relationships?.base_token?.data?.id
+    const t = tokens.get(baseId) ?? {}
+    const mint = addressFromId(baseId)
+    if (!isMint(mint) || !a.address) continue
+    const tx = a.transactions?.h1 ?? {}
+    out.push({
+      pool: String(a.address),
+      name: String(a.name ?? ''),
+      dex: String(p?.relationships?.dex?.data?.id ?? ''),
+      mint,
+      symbol: String(t.symbol ?? String(a.name ?? '').split(' / ')[0] ?? ''),
+      tokenName: String(t.name ?? ''),
+      imageUrl: typeof t.image_url === 'string' && t.image_url.startsWith('https://') ? t.image_url : null,
+      priceUsd: num(a.base_token_price_usd),
+      liquidityUsd: num(a.reserve_in_usd),
+      marketCapUsd: num(a.market_cap_usd) ?? num(a.fdv_usd),
+      createdAt: ts(a.pool_created_at),
+      change1h: num(a.price_change_percentage?.h1),
+      change24h: num(a.price_change_percentage?.h24),
+      volume1h: num(a.volume_usd?.h1),
+      volume24h: num(a.volume_usd?.h24),
+      buys1h: Number(tx.buys ?? 0),
+      sells1h: Number(tx.sells ?? 0),
+      buyers1h: Number(tx.buyers ?? 0),
+      sellers1h: Number(tx.sellers ?? 0),
+    })
+  }
+  return out
+}
+
+export type RadarFeed = 'trending' | 'new'
+
+export async function fetchRadar(feed: RadarFeed): Promise<RadarPool[]> {
+  const path = feed === 'trending' ? '/trending_pools' : '/new_pools'
+  const query: Record<string, string> = { include: 'base_token' }
+  if (feed === 'trending') query.duration = '1h'
+  return parseRadarPools(await get(path, query))
+}
+
+// ---------------------------------------------------------------- token info (security, holders)
+
+export interface TokenInfo {
+  mint: string
+  name: string
+  symbol: string
+  decimals: number | null
+  imageUrl: string | null
+  coingeckoId: string | null
+  gtScore: number | null
+  gtScoreDetails: Record<string, number>
+  gtVerified: boolean
+  holdersCount: number | null
+  top10Pct: number | null
+  mintAuthority: 'yes' | 'no' | 'unknown'
+  freezeAuthority: 'yes' | 'no' | 'unknown'
+  honeypot: 'yes' | 'no' | 'unknown'
+  developer: string | null
+  developerPct: number | null
+  websites: string[]
+  twitter: string | null
+  telegram: string | null
+}
+
+const flag = (v: unknown): 'yes' | 'no' | 'unknown' =>
+  v === 'yes' || v === true ? 'yes' : v === 'no' || v === false ? 'no' : 'unknown'
+
+export function parseTokenInfo(json: any): TokenInfo {
+  const a = json?.data?.attributes ?? {}
+  const details: Record<string, number> = {}
+  for (const [k, v] of Object.entries(a.gt_score_details ?? {})) {
+    const n = num(v)
+    if (n != null) details[k] = n
+  }
+  return {
+    mint: String(a.address ?? ''),
+    name: String(a.name ?? ''),
+    symbol: String(a.symbol ?? ''),
+    decimals: num(a.decimals),
+    imageUrl: typeof a.image_url === 'string' && a.image_url.startsWith('https://') ? a.image_url : null,
+    coingeckoId: a.coingecko_coin_id ?? null,
+    gtScore: num(a.gt_score),
+    gtScoreDetails: details,
+    gtVerified: a.gt_verified === true,
+    holdersCount: num(a.holders?.count),
+    top10Pct: num(a.holders?.distribution_percentage?.top_10),
+    mintAuthority: flag(a.mint_authority),
+    freezeAuthority: flag(a.freeze_authority),
+    honeypot: flag(a.is_honeypot),
+    developer: typeof a.developer_address === 'string' && isMint(a.developer_address) ? a.developer_address : null,
+    developerPct: num(a.developer_holding_percentage),
+    websites: Array.isArray(a.websites) ? a.websites.filter((w: unknown) => typeof w === 'string').slice(0, 3) : [],
+    twitter: typeof a.twitter_handle === 'string' && a.twitter_handle ? a.twitter_handle : null,
+    telegram: typeof a.telegram_handle === 'string' && a.telegram_handle ? a.telegram_handle : null,
+  }
+}
+
+export const fetchTokenInfo = async (mint: string) => parseTokenInfo(await get(`/tokens/${mint}/info`))
+
+// ---------------------------------------------------------------- pools of a token
+
+export interface TokenPool {
+  pool: string
+  name: string
+  dex: string
+  liquidityUsd: number | null
+  priceUsd: number | null
+  createdAt: number | null
+  volume24h: number | null
+  change24h: number | null
+}
+
+export function parseTokenPools(json: any): TokenPool[] {
+  return ((json?.data ?? []) as any[])
+    .map((p) => {
+      const a = p?.attributes ?? {}
+      return {
+        pool: String(a.address ?? ''),
+        name: String(a.name ?? ''),
+        dex: String(p?.relationships?.dex?.data?.id ?? ''),
+        liquidityUsd: num(a.reserve_in_usd),
+        priceUsd: num(a.base_token_price_usd),
+        createdAt: ts(a.pool_created_at),
+        volume24h: num(a.volume_usd?.h24),
+        change24h: num(a.price_change_percentage?.h24),
+      }
+    })
+    .filter((p) => isMint(p.pool))
+    .sort((x, y) => (y.liquidityUsd ?? 0) - (x.liquidityUsd ?? 0))
+}
+
+export const fetchTokenPools = async (mint: string) => parseTokenPools(await get(`/tokens/${mint}/pools`))
+
+// ---------------------------------------------------------------- trades and candles
+
+export interface Trade {
+  ts: number
+  kind: 'buy' | 'sell'
+  wallet: string
+  usd: number
+  tx: string
+}
+
+export function parseTrades(json: any): Trade[] {
+  const out: Trade[] = []
+  for (const d of (json?.data ?? []) as any[]) {
+    const a = d?.attributes
+    if (!a?.tx_from_address || (a.kind !== 'buy' && a.kind !== 'sell') || a.is_anomalous === true) continue
+    const t = ts(a.block_timestamp)
+    const v = num(a.volume_in_usd)
+    if (t == null || v == null) continue
+    out.push({ ts: t, kind: a.kind, wallet: String(a.tx_from_address), usd: v, tx: String(a.tx_hash ?? '') })
+  }
+  return out.sort((x, y) => y.ts - x.ts)
+}
+
+export const fetchTrades = async (pool: string, mint: string) =>
+  parseTrades(await get(`/pools/${pool}/trades`, { token: mint }))
+
+export interface Candle {
+  t: number
+  o: number
+  h: number
+  l: number
+  c: number
+  v: number
+}
+
+export function parseOhlcv(json: any): Candle[] {
+  return ((json?.data?.attributes?.ohlcv_list ?? []) as any[])
+    .map((r) => r.map(Number))
+    .filter((r) => r.length === 6 && r.every(Number.isFinite))
+    .map(([t, o, h, l, c, v]) => ({ t, o, h, l, c, v }))
+    .sort((x, y) => x.t - y.t)
+}
+
+export const fetchCandles = async (
+  pool: string,
+  mint: string,
+  unit: 'minute' | 'hour' = 'minute',
+  aggregate = 5,
+  limit = 96,
+) =>
+  parseOhlcv(
+    await get(`/pools/${pool}/ohlcv/${unit}`, {
+      aggregate: String(aggregate),
+      limit: String(limit),
+      token: mint,
+      currency: 'usd',
+    }),
+  )
