@@ -2,6 +2,8 @@
 // Rules: describe what the data shows; never say buy, sell or wait; unknown stays unknown.
 
 import type { RadarPool, TokenInfo, TokenPool, Trade } from '@/lib/coingecko'
+import type { HolderView } from '@/lib/holders'
+import type { MintAccount } from '@/lib/mint-account'
 import { age, usd } from '@/lib/format'
 
 export type Status = 'ok' | 'caution' | 'danger' | 'unknown'
@@ -31,20 +33,113 @@ export const THRESHOLDS = {
   poolAge: { danger: 3600, caution: 86400 }, // seconds since the most liquid pool was created
   gtScore: { danger: 30, caution: 60 }, // CoinGecko's GT score, 0-100
   sellToBuy: 2, // recent USD sold vs bought
+  sellsMinTrades: 15, // judge the sell share only with at least this many trades
+  sellsShare: 0.1, // fewer than 10% of trades being sales is unusual
+  washMinTrades: 50, // judge the trading pattern only with at least this many trades
+  washWalletShare: 0.2, // fewer distinct wallets than 20% of trades
+  washMatched: 0.03, // bought and sold within 3% of each other
 }
 
 const SRC_INFO = 'CoinGecko token info'
 const SRC_POOLS = 'CoinGecko pools'
 const SRC_TRADES = 'CoinGecko trades'
+const SRC_JUPITER = 'Jupiter quote'
+const SRC_MINT = 'Solana mint account'
+
+/** Token-2022 extensions that can trap holders, one signal each; a single all-clear when there are none. */
+export function token2022(m: MintAccount): Signal[] {
+  const out: Signal[] = []
+  const add = (key: string, label: string, status: Status, value: string, detail: string) =>
+    out.push({ key, label, status, value, detail, source: SRC_MINT })
+  if (m.permanentDelegate)
+    add(
+      'delegate',
+      'Permanent delegate',
+      'danger',
+      'Set',
+      'One account can move or burn tokens from any wallet without the holder signing.',
+    )
+  if (m.transferFeeBps > 0) {
+    const p = m.transferFeeBps / 100
+    add(
+      'transferFee',
+      'Transfer fee',
+      p >= 10 ? 'danger' : 'caution',
+      `${p}%`,
+      `Every transfer of this token pays a ${p}% fee, buys and sells included.`,
+    )
+  }
+  if (m.transferHook)
+    add(
+      'transferHook',
+      'Transfer hook',
+      'caution',
+      'Active',
+      'A custom program runs on every transfer and could block or change it.',
+    )
+  if (m.paused)
+    add('paused', 'Transfers paused', 'danger', 'Paused', 'All transfers of this token are paused right now.')
+  else if (m.pausable)
+    add('pausable', 'Pausable', 'caution', 'Yes', 'An authority can pause all transfers of this token.')
+  if (m.nonTransferable)
+    add(
+      'nonTransferable',
+      'Non-transferable',
+      'danger',
+      'Yes',
+      'This token cannot be transferred, so it cannot be sold.',
+    )
+  if (m.defaultFrozen)
+    add(
+      'defaultFrozen',
+      'New accounts frozen',
+      'danger',
+      'Yes',
+      'New token accounts start frozen; holders need the authority to unfreeze them.',
+    )
+  if (m.metadataMutable)
+    add(
+      'metadata',
+      'Metadata',
+      'unknown',
+      'Changeable',
+      'Name, symbol and logo can still be changed by the update authority. Information only.',
+    )
+  if (!out.some((s) => s.status === 'danger' || s.status === 'caution'))
+    add(
+      'extensions',
+      'Token extensions',
+      'ok',
+      m.program === 'spl-token' ? 'None' : 'None risky',
+      m.program === 'spl-token'
+        ? 'Classic SPL token: no Token-2022 extensions such as delegates, fees or hooks.'
+        : 'Token-2022 token without a permanent delegate, transfer fee, transfer hook or pause.',
+    )
+  return out
+}
 
 export interface ScanInput {
   info: TokenInfo | null
   pools: TokenPool[]
   trades: Trade[]
   now: number
+  /** Whether Jupiter found a route from this token back to SOL; null while unknown. */
+  sellRoute?: 'found' | 'none' | null
+  /** Top holders with pool / curve accounts taken out; null while unknown. */
+  holders?: HolderView | null
+  /** The mint account read from Solana (authorities, Token-2022 extensions); null while unknown. */
+  mintAccount?: MintAccount | null
 }
 
-export function buildScan({ info, pools, trades, now }: ScanInput): Scan {
+export function buildScan({
+  info,
+  pools,
+  trades,
+  now,
+  sellRoute = null,
+  holders = null,
+  mintAccount = null,
+}: ScanInput): Scan {
   const s: Signal[] = []
   const add = (x: Signal) => s.push(x)
 
@@ -64,36 +159,56 @@ export function buildScan({ info, pools, trades, now }: ScanInput): Scan {
       value: v === 'yes' ? 'Active' : v === 'no' ? 'Revoked' : 'Unknown',
       detail: v === 'yes' ? active : v === 'no' ? revoked : 'Not reported for this token.',
     })
+  // The mint account is the ground truth; CoinGecko's flags fill in while it loads.
+  const onchain = (v: boolean | undefined) => (v === undefined ? undefined : v ? 'yes' : 'no')
   auth(
     'mint',
     'Mint authority',
-    info?.mintAuthority,
+    (onchain(mintAccount?.mintAuthority) as TokenInfo['mintAuthority'] | undefined) ?? info?.mintAuthority,
     'Someone can still create new tokens, diluting holders.',
     'No one can create new tokens.',
   )
   auth(
     'freeze',
     'Freeze authority',
-    info?.freezeAuthority,
+    (onchain(mintAccount?.freezeAuthority) as TokenInfo['freezeAuthority'] | undefined) ?? info?.freezeAuthority,
     'Someone can freeze token accounts, so holders could be unable to sell.',
     'No one can freeze token accounts.',
   )
-  if (info?.honeypot === 'yes') {
+  add({
+    key: 'honeypot',
+    label: 'Honeypot check',
+    source: SRC_INFO,
+    status: info?.honeypot === 'yes' ? 'danger' : info?.honeypot === 'no' ? 'ok' : 'unknown',
+    value: info?.honeypot === 'yes' ? 'Flagged' : info?.honeypot === 'no' ? 'Not flagged' : 'Unknown',
+    detail:
+      info?.honeypot === 'yes'
+        ? 'Flagged as a honeypot: selling may be blocked.'
+        : info?.honeypot === 'no'
+          ? "CoinGecko's honeypot check did not flag it. The check can miss new tokens."
+          : 'No honeypot check reported for this token.',
+  })
+  if (mintAccount) token2022(mintAccount).forEach(add)
+
+  if (sellRoute)
     add({
-      key: 'honeypot',
-      label: 'Honeypot check',
-      status: 'danger',
-      value: 'Flagged',
-      detail: 'Flagged as a honeypot: selling may be blocked.',
-      source: SRC_INFO,
+      key: 'sellRoute',
+      label: 'Route back to SOL',
+      source: SRC_JUPITER,
+      status: sellRoute === 'none' ? 'danger' : 'ok',
+      value: sellRoute === 'none' ? 'None found' : 'Found',
+      detail:
+        sellRoute === 'none'
+          ? 'Jupiter found no way to swap this token back to SOL.'
+          : 'Jupiter can quote a swap back to SOL. A quote does not prove a sale will go through.',
     })
-  }
 
   // Holder concentration.
-  const top10 = info?.top10Pct ?? null
+  const reported = info?.top10Pct ?? null
+  const top10 = holders ? holders.realTop10Pct : reported
   add({
     key: 'top10',
-    label: 'Top 10 wallets',
+    label: holders ? 'Top 10 real wallets' : 'Top 10 wallets',
     source: SRC_INFO,
     status:
       top10 == null
@@ -107,7 +222,10 @@ export function buildScan({ info, pools, trades, now }: ScanInput): Scan {
     detail:
       top10 == null
         ? 'Holder distribution not available.'
-        : `The 10 largest wallets hold ${top10.toFixed(1)}% of supply${info?.holdersCount ? `, across ${info.holdersCount.toLocaleString('en-US')} holders` : ''}.`,
+        : `The 10 largest wallets hold ${top10.toFixed(1)}% of supply${info?.holdersCount ? `, across ${info.holdersCount.toLocaleString('en-US')} holders` : ''}.` +
+          (holders && holders.excluded.length
+            ? ` Left out: ${holders.excluded.length} pool or curve account${holders.excluded.length > 1 ? 's' : ''} holding ${holders.excludedPct.toFixed(1)}%${reported != null ? ` (top 10 with them: ${reported.toFixed(1)}%)` : ''}.`
+            : ''),
   })
 
   // Creator wallet.
@@ -152,7 +270,7 @@ export function buildScan({ info, pools, trades, now }: ScanInput): Scan {
     detail:
       liq == null
         ? 'No pool found.'
-        : `${usd(liq)} in the most liquid pool${top?.dex ? ` (${top.dex})` : ''}${pools.length > 1 ? `, ${pools.length} pools in total` : ''}. Thin liquidity makes exits expensive.`,
+        : `${usd(liq)} in the most liquid pool${top?.dex ? ` (${top.dex})` : ''}${pools.length > 1 ? `, ${pools.length} pools in total` : ''}.${liq < THRESHOLDS.liquidity.caution ? ' Thin liquidity makes exits expensive.' : ''}`,
   })
   const created = top?.createdAt ?? null
   if (created != null) {
@@ -189,6 +307,43 @@ export function buildScan({ info, pools, trades, now }: ScanInput): Scan {
     const sell = trades.filter((t) => t.kind === 'sell').reduce((x, t) => x + t.usd, 0)
     const span = Math.max(60, trades[0].ts - trades[trades.length - 1].ts)
     const window = age(span)
+    const sells = trades.filter((t) => t.kind === 'sell').length
+    if (trades.length >= THRESHOLDS.sellsMinTrades && sells / trades.length < THRESHOLDS.sellsShare) {
+      add({
+        key: 'sells',
+        label: 'Sells in recent trades',
+        source: SRC_TRADES,
+        status: sells === 0 ? 'danger' : 'caution',
+        value: `${sells} of ${trades.length}`,
+        detail:
+          sells === 0
+            ? `None of the last ${trades.length} trades (${window}) was a sale. Tokens that block selling show this pattern.`
+            : `Only ${sells} of the last ${trades.length} trades (${window}) were sales.`,
+      })
+    }
+    // Who is trading: many trades from few wallets, or bought ≈ sold over a burst, is how bot volume looks.
+    const wallets = new Set(trades.map((t) => t.wallet).filter(Boolean)).size
+    if (trades.length >= THRESHOLDS.washMinTrades && wallets > 0) {
+      const share = wallets / trades.length
+      const matched = buy > 0 && sell > 0 && Math.abs(buy - sell) / Math.max(buy, sell) < THRESHOLDS.washMatched
+      if (share < THRESHOLDS.washWalletShare || matched)
+        add({
+          key: 'wash',
+          label: 'Trading pattern',
+          source: SRC_TRADES,
+          status: share < THRESHOLDS.washWalletShare && matched ? 'danger' : 'caution',
+          value: `${wallets} wallets · ${trades.length} trades`,
+          detail: [
+            share < THRESHOLDS.washWalletShare
+              ? `${trades.length} trades in ${window} came from only ${wallets} wallets.`
+              : `${trades.length} trades in ${window} from ${wallets} wallets.`,
+            matched ? `Bought (${usd(buy)}) and sold (${usd(sell)}) are nearly equal.` : '',
+            'Bot-driven volume looks like this; real demand may be smaller than the volume suggests.',
+          ]
+            .filter(Boolean)
+            .join(' '),
+        })
+    }
     add({
       key: 'flow',
       label: 'Recent flow',

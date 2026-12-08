@@ -7,12 +7,14 @@ export function MiniCandles({
   candles,
   width = 128,
   height = 52,
+  max = 24,
 }: {
   candles: Candle[]
   width?: number
   height?: number
+  max?: number
 }) {
-  const data = [...candles].sort((a, b) => a.t - b.t).slice(-24)
+  const data = [...candles].sort((a, b) => a.t - b.t).slice(-max)
   if (data.length < 2) return null
   const hi = Math.max(...data.map((c) => c.h))
   const lo = Math.min(...data.map((c) => c.l))

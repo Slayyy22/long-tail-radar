@@ -49,6 +49,10 @@ export function preflightCells(signals: Signal[]): Cell[] {
     }
   }
 
+  const honeypot = pick(signals, 'honeypot')
+  if (honeypot?.status === 'danger')
+    authority = { key: 'authority', label: 'Authority', value: 'HONEYPOT', status: 'danger' }
+
   return [
     authority,
     cell('holders', 'Top 10', pick(signals, 'top10')),
@@ -62,9 +66,23 @@ export function preflightCells(signals: Signal[]): Cell[] {
   })
 }
 
-/** How sure a fact is: reported attributes are confirmed, trade-derived ones are observed, missing is no data. */
+/** The tag on an evidence card says what the fact means: red flag, caution, clear, or no data. */
 export function evidenceTag(s: Signal): TagKind {
+  if (INFO_KEYS.includes(s.key)) return 'info'
+  if (s.status === 'danger') return 'critical'
+  if (s.status === 'caution') return 'caution'
   if (s.status === 'unknown') return 'unavailable'
-  if (s.source.toLowerCase().includes('trades')) return 'observed'
-  return 'confirmed'
+  return 'clear'
+}
+
+const SELL_KEYS = ['honeypot', 'nonTransferable', 'paused', 'defaultFrozen', 'sellRoute', 'sells']
+const INFO_KEYS = ['metadata']
+
+/** The strongest sign that selling may not work, for a banner above the Pre-Flight grid. */
+export function sellWarning(signals: Signal[]): Signal | null {
+  for (const k of SELL_KEYS) {
+    const s = signals.find((x) => x.key === k && x.status === 'danger')
+    if (s) return s
+  }
+  return null
 }

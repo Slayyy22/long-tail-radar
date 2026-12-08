@@ -23,13 +23,18 @@ export const ROUTES: { re: RegExp; ttl: number }[] = [
   { re: new RegExp(`^/onchain/networks/solana/pools/${B58}/trades$`), ttl: 20 },
   { re: new RegExp(`^/onchain/networks/solana/pools/${B58}/ohlcv/(minute|hour|day)$`), ttl: 60 },
   { re: /^\/onchain\/networks\/solana\/(new_pools|trending_pools)$/, ttl: 60 },
+  // Pool screener (Analyst plan); the network is always forced to Solana below.
+  { re: /^\/onchain\/pools\/megafilter$/, ttl: 60 },
   { re: /^\/onchain\/simple\/networks\/solana\/token_price\/[1-9A-HJ-NP-Za-km-z,]{32,1400}$/, ttl: 30 },
 ]
 
 const ALLOWED_QUERY = new Set([
   "token", "aggregate", "limit", "before_timestamp", "currency", "include", "page", "duration",
   "trade_volume_in_usd_greater_than", "include_market_cap", "include_24hr_vol", "include_24hr_price_change", "holders",
+  "sort", "checks", "reserve_in_usd_min", "pool_created_hour_max",
 ])
+
+const MEGAFILTER = "/onchain/pools/megafilter"
 
 export function matchRoute(path: string) {
   return ROUTES.find((r) => r.re.test(path)) ?? null
@@ -38,6 +43,7 @@ export function matchRoute(path: string) {
 function upstream(env: ProxyEnv, path: string, query: URLSearchParams): { url: string; headers: Record<string, string> } {
   const q = new URLSearchParams()
   for (const [k, v] of query) if (ALLOWED_QUERY.has(k) && v.length <= 200) q.set(k, v)
+  if (path === MEGAFILTER) q.set("networks", "solana")
   const qs = q.toString() ? "?" + q : ""
   const headers: Record<string, string> = { accept: "application/json" }
   if (!env.COINGECKO_API_KEY) {

@@ -18,9 +18,9 @@ export class DataError extends Error {
 /** Our backend (adds the API key server-side), or CoinGecko's keyless onchain API until it is set. */
 const base = () => (BACKEND_URL ? `${BACKEND_URL}/onchain` : 'https://api.geckoterminal.com/api/v2')
 
-async function get(path: string, query: Record<string, string> = {}): Promise<any> {
+async function get(path: string, query: Record<string, string> = {}, scoped = true): Promise<any> {
   const q = new URLSearchParams(query).toString()
-  const res = await fetch(`${base()}/networks/${NETWORK}${path}${q ? '?' + q : ''}`)
+  const res = await fetch(`${base()}${scoped ? `/networks/${NETWORK}` : ''}${path}${q ? '?' + q : ''}`)
   if (res.status === 429) throw new DataError(429, 'Rate limited, try again in a moment')
   if (res.status === 404) throw new DataError(404, 'Not found on CoinGecko')
   if (!res.ok) throw new DataError(res.status, `Data request failed (${res.status})`)
@@ -98,9 +98,14 @@ export function parseRadarPools(json: any): RadarPool[] {
   return out
 }
 
-export type RadarFeed = 'trending' | 'new'
+export type RadarFeed = 'trending' | 'new' | 'gt'
 
 export async function fetchRadar(feed: RadarFeed): Promise<RadarPool[]> {
+  if (feed === 'gt') {
+    // CoinGecko's pool screener: trending Solana pools whose GT Score is at least 75 (the backend pins the network).
+    const query = { checks: 'good_gt_score', sort: 'h1_trending', include: 'base_token' }
+    return parseRadarPools(await get('/pools/megafilter', query, false))
+  }
   const path = feed === 'trending' ? '/trending_pools' : '/new_pools'
   const query: Record<string, string> = { include: 'base_token' }
   if (feed === 'trending') query.duration = '1h'
@@ -258,3 +263,31 @@ export const fetchCandles = async (
       currency: 'usd',
     }),
   )
+
+// ---------------------------------------------------------------- top holders (Analyst plan)
+
+export interface TopHolder {
+  rank: number
+  address: string
+  label: string | null
+  pct: number
+}
+
+export function parseTopHolders(json: any): TopHolder[] {
+  const list = (json?.data?.attributes?.holders ?? []) as any[]
+  const out: TopHolder[] = []
+  for (const h of list) {
+    const pct = num(h?.percentage)
+    if (typeof h?.address !== 'string' || pct == null) continue
+    out.push({
+      rank: num(h.rank) ?? out.length + 1,
+      address: h.address,
+      label: typeof h.label === 'string' && h.label ? h.label : null,
+      pct,
+    })
+  }
+  return out.sort((a, b) => a.rank - b.rank)
+}
+
+export const fetchTopHolders = async (mint: string) =>
+  parseTopHolders(await get(`/tokens/${mint}/top_holders`, { holders: '40' }))

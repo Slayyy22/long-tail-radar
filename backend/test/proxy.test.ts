@@ -50,6 +50,15 @@ describe("handleProxy", () => {
     expect(seen!.headers.get("x-cg-pro-api-key")).toBeNull()
   })
 
+  it("forwards the pool screener for Solana only", async () => {
+    const { seen } = await call({ COINGECKO_API_KEY: "secret" }, "/onchain/pools/megafilter?networks=eth&checks=good_gt_score&sort=h1_trending&include=base_token")
+    const u = new URL(seen!.url)
+    expect(u.pathname).toBe("/api/v3/onchain/pools/megafilter")
+    expect(u.searchParams.get("networks")).toBe("solana")
+    expect(u.searchParams.get("checks")).toBe("good_gt_score")
+    expect(u.searchParams.get("sort")).toBe("h1_trending")
+  })
+
   it("refuses paths outside the allow-list without calling upstream", async () => {
     const { res, seen } = await call({ COINGECKO_API_KEY: "secret" }, "/coins/list")
     expect(res.status).toBe(404)

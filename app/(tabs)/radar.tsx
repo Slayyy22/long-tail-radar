@@ -25,12 +25,17 @@ import { worstStatus } from '@/lib/radar-layout'
 import { THRESHOLDS, quickFlags } from '@/lib/scan'
 import { extractMint } from '@/lib/scan-input'
 
-type Filter = 'trending' | 'new' | 'thin'
+type Filter = 'trending' | 'new' | 'gt' | 'thin'
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'trending', label: 'Trending' },
-  { key: 'new', label: 'New pools' },
+  { key: 'new', label: 'New' },
+  { key: 'gt', label: 'GT 75+' },
   { key: 'thin', label: 'Thin LP' },
 ]
+const FILTER_NOTE: Partial<Record<Filter, string>> = {
+  gt: 'Trending pools with a CoinGecko GT Score of 75 or more (pool, trading, age, info, holders).',
+  thin: 'New pools with under $50K of liquidity: prices move a lot on small trades.',
+}
 
 const openToken = (p: RadarPool) => router.push({ pathname: '/token/[mint]', params: { mint: p.mint, pool: p.pool } })
 
@@ -38,7 +43,7 @@ export default function RadarScreen() {
   const { width } = useWindowDimensions()
   const [filter, setFilter] = useState<Filter>('trending')
   const [selected, setSelected] = useState<string | null>(null)
-  const feed = filter === 'trending' ? 'trending' : 'new'
+  const feed = filter === 'thin' ? 'new' : filter
   const q = useQuery({ queryKey: ['radar', feed], queryFn: () => fetchRadar(feed), refetchInterval: 60_000 })
   const now = Math.floor(q.dataUpdatedAt / 1000)
   const pools = (q.data ?? []).filter(
@@ -110,6 +115,10 @@ export default function RadarScreen() {
           )
         })}
       </View>
+
+      {FILTER_NOTE[filter] ? (
+        <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 8 }]}>{FILTER_NOTE[filter]}</Text>
+      ) : null}
 
       <ScanBar />
       <SectionLabel right={`${pools.length} pools`}>POOLS</SectionLabel>

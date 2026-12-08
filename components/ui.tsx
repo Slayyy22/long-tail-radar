@@ -52,13 +52,14 @@ export function LiveBadge({ text }: { text: string }) {
   )
 }
 
-export type TagKind = 'confirmed' | 'observed' | 'unavailable' | 'critical' | 'caution'
+export type TagKind = 'clear' | 'observed' | 'unavailable' | 'critical' | 'caution' | 'info'
 
 const TAG: Record<TagKind, { bg: string; fg: string; label: string }> = {
-  confirmed: { bg: colors.accentSoft, fg: colors.accent, label: 'CONFIRMED' },
+  clear: { bg: colors.accentSoft, fg: colors.accent, label: 'CLEAR' },
   observed: { bg: colors.blueSoft, fg: colors.blue, label: 'OBSERVED' },
   unavailable: { bg: colors.cardRaised, fg: colors.textFaint, label: 'NO DATA' },
-  critical: { bg: colors.dangerSoft, fg: colors.dangerText, label: 'CRITICAL' },
+  info: { bg: colors.blueSoft, fg: colors.blue, label: 'INFO' },
+  critical: { bg: colors.dangerSoft, fg: colors.dangerText, label: 'RED FLAG' },
   caution: { bg: colors.cautionSoft, fg: colors.cautionText, label: 'CAUTION' },
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evidenceTag, preflightCells } from '@/lib/preflight'
+import { evidenceTag, preflightCells, sellWarning } from '@/lib/preflight'
 import type { Signal } from '@/lib/scan'
 
 const sig = (key: string, status: Signal['status'], value = 'v', source = 'CoinGecko token info'): Signal => ({
@@ -38,9 +38,17 @@ describe('preflight cells', () => {
     expect(cells.find((c) => c.key === 'gt')?.value).toBe('72')
   })
 
-  it('tags facts by how they are known', () => {
-    expect(evidenceTag(sig('top10', 'ok'))).toBe('confirmed')
-    expect(evidenceTag(sig('flow', 'caution', 'v', 'CoinGecko trades'))).toBe('observed')
+  it('tags facts by what they mean', () => {
+    expect(evidenceTag(sig('top10', 'danger'))).toBe('critical')
+    expect(evidenceTag(sig('flow', 'caution'))).toBe('caution')
+    expect(evidenceTag(sig('top10', 'ok'))).toBe('clear')
     expect(evidenceTag(sig('top10', 'unknown'))).toBe('unavailable')
+  })
+
+  it('raises a sell warning and marks a flagged honeypot in the authority cell', () => {
+    expect(sellWarning([sig('top10', 'danger')])).toBeNull()
+    expect(sellWarning([sig('sells', 'danger', '0 of 20'), sig('honeypot', 'ok')])?.key).toBe('sells')
+    const cells = preflightCells([sig('mint', 'ok'), sig('freeze', 'ok'), sig('honeypot', 'danger', 'Flagged')])
+    expect(cells.find((c) => c.key === 'authority')).toMatchObject({ value: 'HONEYPOT', status: 'danger' })
   })
 })

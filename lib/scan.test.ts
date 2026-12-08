@@ -188,3 +188,80 @@ describe('parsers', () => {
     expect(trades.map((t) => t.wallet)).toEqual(['B', 'A'])
   })
 })
+
+describe('sell-side checks', () => {
+  const trade = (i: number, kind: 'buy' | 'sell') => ({
+    ts: NOW - i * 30,
+    kind,
+    wallet: `W${i}`,
+    usd: 50,
+    tx: `tx${i}`,
+  })
+  const get = (s: ReturnType<typeof buildScan>, key: string) => s.signals.find((x) => x.key === key)
+
+  it('flags a run of buys with no sales', () => {
+    const trades = Array.from({ length: 20 }, (_, i) => trade(i, 'buy'))
+    const s = buildScan({ info: info(), pools: [pool], trades, now: NOW })
+    expect(get(s, 'sells')).toMatchObject({ status: 'danger', value: '0 of 20' })
+  })
+
+  it('notes very few sales, and stays quiet when sales are normal or the sample is small', () => {
+    const few = Array.from({ length: 20 }, (_, i) => trade(i, i === 0 ? 'sell' : 'buy'))
+    expect(get(buildScan({ info: info(), pools: [pool], trades: few, now: NOW }), 'sells')?.status).toBe('caution')
+    const normal = Array.from({ length: 20 }, (_, i) => trade(i, i % 3 ? 'buy' : 'sell'))
+    expect(get(buildScan({ info: info(), pools: [pool], trades: normal, now: NOW }), 'sells')).toBeUndefined()
+    const small = Array.from({ length: 5 }, (_, i) => trade(i, 'buy'))
+    expect(get(buildScan({ info: info(), pools: [pool], trades: small, now: NOW }), 'sells')).toBeUndefined()
+  })
+
+  it('always reports the honeypot check and the route back to SOL when known', () => {
+    expect(get(buildScan({ info: info(), pools: [pool], trades: [], now: NOW }), 'honeypot')?.status).toBe('unknown')
+    expect(
+      get(buildScan({ info: info({ honeypot: 'no' }), pools: [pool], trades: [], now: NOW }), 'honeypot')?.status,
+    ).toBe('ok')
+    const none = buildScan({ info: info(), pools: [pool], trades: [], now: NOW, sellRoute: 'none' })
+    expect(get(none, 'sellRoute')).toMatchObject({ status: 'danger', value: 'None found' })
+    expect(get(buildScan({ info: info(), pools: [pool], trades: [], now: NOW }), 'sellRoute')).toBeUndefined()
+  })
+
+  it('describes bot-like volume: many trades from few wallets with matched buy and sell', () => {
+    const bots = Array.from({ length: 100 }, (_, i) => ({ ...trade(i, i % 2 ? 'buy' : 'sell'), wallet: `B${i % 5}` }))
+    expect(get(buildScan({ info: info(), pools: [pool], trades: bots, now: NOW }), 'wash')).toMatchObject({
+      status: 'danger',
+      value: '5 wallets · 100 trades',
+    })
+    const crowd = Array.from({ length: 100 }, (_, i) => ({ ...trade(i, i % 3 ? 'buy' : 'sell'), usd: 10 + i }))
+    expect(get(buildScan({ info: info(), pools: [pool], trades: crowd, now: NOW }), 'wash')).toBeUndefined()
+  })
+
+  it('judges concentration on real wallets when pool accounts are known', () => {
+    const s = buildScan({
+      info: info({ top10Pct: 96 }),
+      pools: [pool],
+      trades: [],
+      now: NOW,
+      holders: { realTop10Pct: 22, excluded: [{ rank: 1, address: 'P', label: null, pct: 74 }], excludedPct: 74 },
+    })
+    expect(get(s, 'top10')).toMatchObject({ label: 'Top 10 real wallets', value: '22.0%', status: 'ok' })
+    expect(get(s, 'top10')?.detail).toContain('top 10 with them: 96.0%')
+  })
+
+  it('prefers the on-chain mint account for authorities', () => {
+    const m = {
+      program: 'spl-token' as const,
+      mintAuthority: true,
+      freezeAuthority: false,
+      permanentDelegate: null,
+      transferFeeBps: 0,
+      transferHook: null,
+      pausable: false,
+      paused: false,
+      nonTransferable: false,
+      defaultFrozen: false,
+      metadataMutable: null,
+    }
+    const s = buildScan({ info: info({ mintAuthority: 'no' }), pools: [pool], trades: [], now: NOW, mintAccount: m })
+    expect(get(s, 'mint')?.status).toBe('danger')
+    expect(get(s, 'extensions')?.status).toBe('ok')
+  })
+})
