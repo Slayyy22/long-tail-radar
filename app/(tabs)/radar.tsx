@@ -78,7 +78,7 @@ export default function RadarScreen() {
           />
         )}
         <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 8, textAlign: 'center' }]}>
-          closer = younger pool · bigger = more liquidity · colour = flags
+          closer = younger · bigger = more liquidity · red/amber = flags, grey = none found
         </Text>
       </View>
 
@@ -132,7 +132,7 @@ export default function RadarScreen() {
   return (
     <SafeAreaView style={t.screen} edges={['top']}>
       <FlatList
-        data={q.error ? [] : pools}
+        data={pools}
         keyExtractor={(p) => p.pool}
         contentContainerStyle={{ paddingHorizontal: 20, gap: 8, paddingBottom: TAB_BAR_SPACE }}
         keyboardShouldPersistTaps="handled"
@@ -151,7 +151,11 @@ export default function RadarScreen() {
         ListEmptyComponent={
           q.isLoading ? undefined : (
             <Text style={t.dim}>
-              {q.error ? `Could not load the radar: ${(q.error as Error).message}` : 'Nothing on the radar right now.'}
+              {q.error
+                ? `Could not load the radar: ${(q.error as Error).message}`
+                : filters.includes('gt90')
+                  ? 'None of the trending pools scores 90+ on CoinGecko right now. Try GT 75+.'
+                  : 'Nothing on the radar right now.'}
             </Text>
           )
         }
@@ -310,7 +314,14 @@ function PoolRow({ p, now }: { p: RadarPool; now: number }) {
         },
       ]}
     >
-      <View style={{ width: 4, height: 34, borderRadius: 4, backgroundColor: statusColor[status] }} />
+      <View
+        style={{
+          width: 4,
+          height: 34,
+          borderRadius: 4,
+          backgroundColor: status === 'ok' ? colors.cardBorder : statusColor[status],
+        }}
+      />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[t.h2]} numberOfLines={1}>
           {p.symbol}{' '}

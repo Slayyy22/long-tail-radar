@@ -253,6 +253,8 @@ export interface Trade {
   wallet: string
   usd: number
   tx: string
+  /** Amount of the watched token bought or sold (UI units); null if CoinGecko didn't say. */
+  tokens?: number | null
 }
 
 export function parseTrades(json: any): Trade[] {
@@ -263,7 +265,9 @@ export function parseTrades(json: any): Trade[] {
     const t = ts(a.block_timestamp)
     const v = num(a.volume_in_usd)
     if (t == null || v == null) continue
-    out.push({ ts: t, kind: a.kind, wallet: String(a.tx_from_address), usd: v, tx: String(a.tx_hash ?? '') })
+    // With ?token=<mint>, a buy receives the token (to_*) and a sell gives it away (from_*).
+    const tokens = num(a.kind === 'buy' ? a.to_token_amount : a.from_token_amount)
+    out.push({ ts: t, kind: a.kind, wallet: String(a.tx_from_address), usd: v, tx: String(a.tx_hash ?? ''), tokens })
   }
   return out.sort((x, y) => y.ts - x.ts)
 }

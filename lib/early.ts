@@ -13,7 +13,7 @@ export interface EarlyBuyers {
   windowSec: number
   wallets: number
   boughtUsd: number
-  /** Early wallets that sold at least 90% of what they bought (by USD) since. */
+  /** Early wallets that sold at least 90% of the tokens they bought since (USD if amounts are missing). */
   exited: number
   /** Sold some, less than 90%. */
   partly: number
@@ -50,9 +50,12 @@ export function earlyBuyers(
   let boughtUsd = 0
   for (const w of early) {
     const mine = sorted.filter((t) => t.wallet === w)
-    const bought = mine.filter((t) => t.kind === 'buy').reduce((x, t) => x + t.usd, 0)
-    const sold = mine.filter((t) => t.kind === 'sell').reduce((x, t) => x + t.usd, 0)
-    boughtUsd += bought
+    boughtUsd += mine.filter((t) => t.kind === 'buy').reduce((x, t) => x + t.usd, 0)
+    // Compare token amounts, not dollars: after a 10× pump, selling a tenth of the tokens is not "sold out".
+    const byTokens = mine.every((t) => t.tokens != null)
+    const amt = (t: Trade) => (byTokens ? t.tokens! : t.usd)
+    const bought = mine.filter((t) => t.kind === 'buy').reduce((x, t) => x + amt(t), 0)
+    const sold = mine.filter((t) => t.kind === 'sell').reduce((x, t) => x + amt(t), 0)
     if (sold <= 0) holding++
     else if (sold >= bought * 0.9) exited++
     else partly++

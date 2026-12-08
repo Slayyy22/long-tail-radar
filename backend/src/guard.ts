@@ -10,6 +10,10 @@ export interface GuardEnv extends ProxyEnv {
 
 export const LIMITS = {
   watchesPerDevice: 20,
+  /** All devices together: keeps a flood of fake push tokens from crowding out real watches. */
+  activeWatchesTotal: 2000,
+  /** One test push per device per this many seconds. */
+  testCooldownS: 60,
   watchesPerRun: 40,
   infoTtlS: 1800,
 }
@@ -93,6 +97,8 @@ export async function createWatch(env: GuardEnv, body: any, now: number, fetchFn
   }
   const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM watches WHERE push_token = ? AND active = 1").bind(pushToken).first<{ n: number }>()
   if ((count?.n ?? 0) >= LIMITS.watchesPerDevice) return { status: 429, body: { error: `at most ${LIMITS.watchesPerDevice} tokens per device` } }
+  const total = await env.DB.prepare("SELECT COUNT(*) AS n FROM watches WHERE active = 1").first<{ n: number }>()
+  if ((total?.n ?? 0) >= LIMITS.activeWatchesTotal) return { status: 429, body: { error: "Guard is full right now, try again later" } }
 
   const f = await tokenFacts(env, mint, true, fetchFn)
   const symbol = (typeof body?.symbol === "string" && body.symbol.slice(0, 16)) || f.symbol || mint.slice(0, 4)
@@ -183,6 +189,13 @@ export async function runChecks(env: GuardEnv, now: number, fetchFn: typeof fetc
 /** A clearly labelled test notification, to check that push delivery works on a device. */
 export async function sendTest(pushToken: string, fetchFn: typeof fetch = fetch) {
   if (!isExpoToken(pushToken)) return { ok: false, error: "invalid push token" }
+  // Rate limit per device with the edge cache (best effort; the cache is per location).
+  const cache = typeof caches !== "undefined" ? caches.default : null
+  const key = new Request(`https://guard-test.internal/${encodeURIComponent(pushToken)}`)
+  if (cache) {
+    if (await cache.match(key)) return { ok: false, error: `one test per ${LIMITS.testCooldownS} seconds` }
+    await cache.put(key, new Response("1", { headers: { "cache-control": `max-age=${LIMITS.testCooldownS}` } }))
+  }
   const [r] = await sendPush([{ to: pushToken, title: "Long-Tail Radar: test alert", body: "Push delivery works. This is a test, not a market event.", data: { kind: "TEST" } }], fetchFn)
   return r
 }

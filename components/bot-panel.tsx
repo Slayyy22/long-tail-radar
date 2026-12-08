@@ -82,7 +82,7 @@ export function BotPanel({
           <RiskCell
             label="Wallets"
             value={String(a.wallets)}
-            status={level(1 - a.wallets / a.trades, { caution: 0.8, danger: 0.9 })}
+            status={a.status === 'unknown' ? 'ok' : level(1 - a.wallets / a.trades, { caution: 0.8, danger: 0.9 })}
           />
         </View>
         <View style={[t.row, { gap: 8 }]}>
@@ -120,8 +120,21 @@ export function BotPanel({
           <Text style={[t.mono, { fontSize: 11, color: colors.accent }]}>bought {usd(a.boughtUsd)}</Text>
           <Text style={[t.mono, { fontSize: 11, color: colors.danger }]}>sold {usd(a.soldUsd)}</Text>
         </View>
-        <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.danger, overflow: 'hidden' }}>
-          <View style={{ width: `${(a.boughtUsd / total) * 100}%`, height: 8, backgroundColor: colors.accent }} />
+        <View
+          style={{
+            height: 8,
+            borderRadius: 4,
+            backgroundColor: a.boughtUsd + a.soldUsd > 0 ? colors.danger : colors.cardBorder,
+            overflow: 'hidden',
+          }}
+        >
+          <View
+            style={{
+              width: `${a.boughtUsd + a.soldUsd > 0 ? (a.boughtUsd / total) * 100 : 0}%`,
+              height: 8,
+              backgroundColor: colors.accent,
+            }}
+          />
         </View>
         <Text style={[t.mono, { fontSize: 10, color: colors.textFaint }]}>
           {a.roundTripWallets} of {a.wallets} wallets both bought and sold

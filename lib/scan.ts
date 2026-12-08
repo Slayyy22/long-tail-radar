@@ -40,7 +40,7 @@ export const THRESHOLDS = {
   washMinTrades: 50, // judge the trading pattern only with at least this many trades
   washWalletShare: 0.2, // fewer distinct wallets than 20% of trades
   washMatched: 0.03, // bought and sold within 3% of each other
-  fdvToLiquidity: { caution: 30, danger: 100 }, // fully diluted value per dollar of pool liquidity
+  fdvToLiquidity: { caution: 30 }, // market value per dollar of pool liquidity
 }
 
 const SRC_INFO = 'CoinGecko token info'
@@ -73,7 +73,14 @@ export function token2022(m: MintAccount): Signal[] {
       `${p}%`,
       `Every transfer of this token pays a ${p}% fee, buys and sells included.`,
     )
-  }
+  } else if (m.feeAuthority)
+    add(
+      'feeAuthority',
+      'Transfer fee',
+      'caution',
+      'Can be turned on',
+      'The fee is 0% now, but an authority can raise it later.',
+    )
   if (m.transferHook)
     add(
       'transferHook',
@@ -81,6 +88,14 @@ export function token2022(m: MintAccount): Signal[] {
       'caution',
       'Active',
       'A custom program runs on every transfer and could block or change it.',
+    )
+  else if (m.hookAuthority)
+    add(
+      'hookAuthority',
+      'Transfer hook',
+      'caution',
+      'Can be set',
+      'No hook runs now, but an authority can add one that runs on every transfer.',
     )
   if (m.paused)
     add('paused', 'Transfers paused', 'danger', 'Paused', 'All transfers of this token are paused right now.')
@@ -118,7 +133,7 @@ export function token2022(m: MintAccount): Signal[] {
       m.program === 'spl-token' ? 'None' : 'None risky',
       m.program === 'spl-token'
         ? 'Classic SPL token: no Token-2022 extensions such as delegates, fees or hooks.'
-        : 'Token-2022 token without a permanent delegate, transfer fee, transfer hook or pause.',
+        : 'Token-2022 token: no permanent delegate, fee, hook or pause, and none can be switched on.',
     )
   return out
 }
@@ -316,18 +331,20 @@ export function buildScan({
         ? 'No pool found.'
         : `${usd(liq)} in the most liquid pool${top?.dex ? ` (${top.dex})` : ''}${others > 0 ? `; ${usd(others)} more across ${pools.length - 1} other pool${pools.length > 2 ? 's' : ''}` : ''}.${liq < THRESHOLDS.liquidity.caution ? ' Thin liquidity makes exits expensive.' : ''}`,
   })
-  // Value resting on the pools: FDV against all liquidity.
+  // Value resting on the pools: market cap (FDV if no market cap) against all liquidity. Large, established
+  // tokens can run high ratios too, so this is never more than a caution.
   const totalLiq = market?.reserveUsd ?? (liq != null ? liq + others : null)
-  if (market?.fdvUsd != null && totalLiq != null && totalLiq > 0) {
-    const r = market.fdvUsd / totalLiq
+  const valuation = market?.marketCapUsd ?? market?.fdvUsd ?? null
+  if (valuation != null && totalLiq != null && totalLiq > 0) {
+    const r = valuation / totalLiq
+    const what = market?.marketCapUsd != null ? 'Market cap' : 'Fully diluted value'
     add({
       key: 'fdvLp',
-      label: 'FDV to liquidity',
+      label: 'Value to liquidity',
       source: SRC_MARKET,
-      status:
-        r >= THRESHOLDS.fdvToLiquidity.danger ? 'danger' : r >= THRESHOLDS.fdvToLiquidity.caution ? 'caution' : 'ok',
+      status: r >= THRESHOLDS.fdvToLiquidity.caution ? 'caution' : 'ok',
       value: `${r >= 10 ? Math.round(r) : r.toFixed(1)}×`,
-      detail: `Fully diluted value ${usd(market.fdvUsd)} against ${usd(totalLiq)} in pools. The higher this is, the more a sale moves the price.`,
+      detail: `${what} ${usd(valuation)} against ${usd(totalLiq)} in pools. The higher this is, the more a sale moves the price.`,
     })
   }
   if (market?.launchpad) {

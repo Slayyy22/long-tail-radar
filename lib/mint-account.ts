@@ -15,6 +15,9 @@ export interface MintAccount {
   /** Highest configured transfer fee in basis points (0 = none). */
   transferFeeBps: number
   transferHook: string | null
+  /** Someone can still change the transfer fee / set a transfer hook later. */
+  feeAuthority?: boolean
+  hookAuthority?: boolean
   pausable: boolean
   paused: boolean
   nonTransferable: boolean
@@ -46,6 +49,8 @@ export function parseMintAccount(json: any): MintAccount | null {
     permanentDelegate: ext(exts, 'permanentDelegate')?.delegate ?? null,
     transferFeeBps: bps,
     transferHook: ext(exts, 'transferHook')?.programId ?? null,
+    feeAuthority: !!fee?.transferFeeConfigAuthority,
+    hookAuthority: !!ext(exts, 'transferHook')?.authority,
     pausable: !!pause,
     paused: pause?.paused === true,
     nonTransferable: exts.some((e) => e?.extension === 'nonTransferable'),

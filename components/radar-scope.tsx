@@ -137,7 +137,8 @@ export function RadarScope({
       </View>
 
       {blips.map((b) => {
-        const color = statusColor[b.status]
+        // No quick flag is not the same as safe: those dots stay neutral grey, never green.
+        const color = b.status === 'ok' ? colors.textDim : statusColor[b.status]
         const isSel = selected === b.pool.pool
         const showLabel = isSel || labelled.has(b.pool.pool)
         const pad = Math.max(0, (44 - b.size) / 2)
@@ -147,7 +148,7 @@ export function RadarScope({
             onPress={() => onSelect(b.pool)}
             hitSlop={pad}
             accessibilityRole="button"
-            accessibilityLabel={`${b.pool.symbol}, preview`}
+            accessibilityLabel={`${b.pool.symbol}, ${b.status === 'danger' ? 'red flag' : b.status === 'caution' ? 'caution' : 'no quick flags'}, preview`}
             style={{
               position: 'absolute',
               left: c + b.x - b.size / 2,

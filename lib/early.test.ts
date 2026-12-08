@@ -41,4 +41,18 @@ describe('early buyers', () => {
   it('needs a pool start time', () => {
     expect(earlyBuyers([tr(1, 'A', 'buy', 1)], null, null).available).toBe(false)
   })
+
+  it('judges sold-out by token amount, not dollars', () => {
+    const t = (dt: number, kind: 'buy' | 'sell', usd: number, tokens: number) => ({
+      ts: T0 + dt,
+      wallet: 'A',
+      kind,
+      usd,
+      tx: `t${dt}`,
+      tokens,
+    })
+    // Bought 1,000 tokens for $100; the price went 10×; sold 100 tokens for $100.
+    const e = earlyBuyers([t(2, 'buy', 100, 1000), t(300, 'sell', 100, 100)], T0, null)
+    expect(e).toMatchObject({ available: true, exited: 0, partly: 1 })
+  })
 })

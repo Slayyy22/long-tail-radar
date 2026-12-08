@@ -274,6 +274,10 @@ function TokenCase({ mint }: { mint: string }) {
               pools.refetch()
               trades.refetch()
               candles.refetch()
+              exit.refetch()
+              market.refetch()
+              topHolders.refetch()
+              mintAccount.refetch()
             }}
             tintColor={colors.accent}
           />
@@ -460,7 +464,7 @@ function TokenCase({ mint }: { mint: string }) {
                 <SectionLabel right="if you sell now">EXIT CHECK</SectionLabel>
                 <ExitCard e={exit.data ?? null} loading={exit.isLoading} />
 
-                <SectionLabel right={`${scan.signals.length} checks`}>EVIDENCE</SectionLabel>
+                <SectionLabel right={`${scan.signals.filter((x) => x.key !== 'wash').length} checks`}>EVIDENCE</SectionLabel>
                 <View style={{ gap: 8 }}>
                   {scan.signals
                     .filter((s) => s.key !== 'wash')

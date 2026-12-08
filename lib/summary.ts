@@ -1,4 +1,4 @@
-import type { BotActivity } from '@/lib/bot-activity'
+import { BOT_THRESHOLDS, type BotActivity } from '@/lib/bot-activity'
 import type { Scan, Signal, Status } from '@/lib/scan'
 
 /**
@@ -92,9 +92,20 @@ const CONCERN: Record<string, Explain> = {
     title: 'Busy, but from few wallets',
     text: 'A handful of wallets make most of the trades. The activity may look much bigger than real interest.',
   }),
-  early: (s) => ({
-    title: 'The first buyers are cashing out',
-    text: `${s.value} of the wallets that bought in the very first minute. Early buyers selling into later buyers is a common pattern on new tokens.`,
+  early: (s) => {
+    const [out, , total] = s.value.split(' ')
+    return {
+      title: 'The first buyers are cashing out',
+      text: `${out} of the ${total} wallets that bought in the very first minute have already sold everything. Early buyers selling to later buyers is a common pattern on new tokens.`,
+    }
+  },
+  feeAuthority: () => ({
+    title: 'A fee could be added',
+    text: 'There is no transfer fee today, but someone can switch one on later.',
+  }),
+  hookAuthority: () => ({
+    title: 'Transfer rules could be added',
+    text: 'Someone can still attach a program that runs on every transfer, which could block or change sales.',
   }),
   holderPnl: (s) => ({
     title: 'Big holders are sitting on big gains',
@@ -165,7 +176,10 @@ export function buildSummary(scan: Scan, bots: BotActivity | null): Summary {
       key: 'bots',
       status: bots.status,
       title: 'Busy, but from few wallets',
-      text: `Just 5 wallets made ${Math.round(bots.top5Share * 100)}% of the last ${bots.trades} trades. The activity may look much bigger than real interest.`,
+      text:
+        bots.top5Share >= BOT_THRESHOLDS.top5Share.caution
+          ? `Just 5 wallets made ${Math.round(bots.top5Share * 100)}% of the last ${bots.trades} trades. The activity may look much bigger than real interest.`
+          : `${Math.round(bots.repeatedSizeShare * 100)}% of the last ${bots.trades} trades repeat the exact same dollar size, which is how automated trading usually looks.`,
     })
   }
   concerns.sort((a, b) => order[a.status] - order[b.status])

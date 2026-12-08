@@ -52,4 +52,23 @@ describe('mint account', () => {
       ),
     ).toBeNull()
   })
+
+  it('flags a fee or hook that can still be switched on', () => {
+    const m = parseMintAccount(
+      acct('spl-token-2022', {
+        mintAuthority: null,
+        freezeAuthority: null,
+        extensions: [
+          {
+            extension: 'transferFeeConfig',
+            state: { transferFeeConfigAuthority: 'A', newerTransferFee: { transferFeeBasisPoints: 0 } },
+          },
+          { extension: 'transferHook', state: { authority: 'B', programId: null } },
+        ],
+      }),
+    )!
+    const keys = Object.fromEntries(token2022(m).map((s) => [s.key, s.status]))
+    expect(keys).toMatchObject({ feeAuthority: 'caution', hookAuthority: 'caution' })
+    expect(keys.extensions).toBeUndefined()
+  })
 })

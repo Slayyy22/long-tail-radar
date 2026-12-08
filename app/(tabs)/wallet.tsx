@@ -218,7 +218,7 @@ export default function WalletScreen() {
               <Text style={[t.mono, { fontSize: 12, color: colors.textDim }]}>{selectedNetwork.label}</Text>
             </View>
           </View>
-          <View style={[t.row, { gap: 6, flexWrap: 'wrap' }]}>
+          <View style={[t.row, { gap: 6, flexWrap: 'wrap', display: networks.length > 1 ? 'flex' : 'none' }]}>
             {networks.map((n) => {
               const on = n.id === selectedNetwork.id
               return (
