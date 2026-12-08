@@ -30,7 +30,8 @@ describe('radar layout', () => {
     expect(ageFraction(0)).toBe(0)
     expect(ageFraction(60)).toBeLessThan(ageFraction(3600))
     expect(ageFraction(3600)).toBeLessThan(ageFraction(86400))
-    expect(ageFraction(30 * 86400)).toBe(1)
+    expect(ageFraction(30 * 86400)).toBeLessThan(1)
+    expect(ageFraction(120 * 86400)).toBe(1)
     expect(ageFraction(null)).toBe(1)
   })
 

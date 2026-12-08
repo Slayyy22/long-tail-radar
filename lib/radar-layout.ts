@@ -8,7 +8,7 @@ import { quickFlags, type Status } from '@/lib/scan'
  * The angle carries no meaning: it is a stable hash of the pool address so a dot keeps its place between refreshes.
  */
 
-const MAX_AGE_MIN = 7 * 24 * 60 // a week or older sits on the outer edge
+const MAX_AGE_MIN = 90 * 24 * 60 // 90 days or older sits on the outer edge
 
 export interface Blip {
   pool: RadarPool
@@ -18,7 +18,7 @@ export interface Blip {
   status: Status
 }
 
-/** 0 (brand new) … 1 (a week or older, or unknown age). */
+/** 0 (brand new) … 1 (90 days or older, or unknown age). */
 export function ageFraction(ageSec: number | null): number {
   if (ageSec == null || !Number.isFinite(ageSec)) return 1
   const min = Math.max(0, ageSec / 60)
@@ -69,6 +69,6 @@ export function layoutBlips(pools: RadarPool[], now: number, inner: number, oute
 /** Age rings drawn on the scope, with their labels. */
 export const AGE_RINGS: { label: string; ageSec: number }[] = [
   { label: '1H', ageSec: 3600 },
-  { label: '6H', ageSec: 6 * 3600 },
   { label: '24H', ageSec: 24 * 3600 },
+  { label: '7D', ageSec: 7 * 86400 },
 ]

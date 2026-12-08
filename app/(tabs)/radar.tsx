@@ -78,7 +78,7 @@ export default function RadarScreen() {
           />
         )}
         <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 8, textAlign: 'center' }]}>
-          closer = younger · bigger = more liquidity · red/amber = flags, grey = none found
+          closer = younger · bigger = more liquidity · red/amber = flags, blue = no quick flags
         </Text>
       </View>
 
@@ -319,7 +319,7 @@ function PoolRow({ p, now }: { p: RadarPool; now: number }) {
           width: 4,
           height: 34,
           borderRadius: 4,
-          backgroundColor: status === 'ok' ? colors.cardBorder : statusColor[status],
+          backgroundColor: status === 'ok' ? colors.blue : statusColor[status],
         }}
       />
       <View style={{ flex: 1, gap: 2 }}>

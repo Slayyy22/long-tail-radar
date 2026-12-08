@@ -6,6 +6,7 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withRepeat,
+  type SharedValue,
   withTiming,
 } from 'react-native-reanimated'
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg'
@@ -137,8 +138,8 @@ export function RadarScope({
       </View>
 
       {blips.map((b) => {
-        // No quick flag is not the same as safe: those dots stay neutral grey, never green.
-        const color = b.status === 'ok' ? colors.textDim : statusColor[b.status]
+        // No quick flag is not the same as safe: those dots are a cool blue, never green.
+        const color = b.status === 'ok' ? colors.blue : statusColor[b.status]
         const isSel = selected === b.pool.pool
         const showLabel = isSel || labelled.has(b.pool.pool)
         const pad = Math.max(0, (44 - b.size) / 2)
@@ -158,20 +159,12 @@ export function RadarScope({
               gap: 6,
             }}
           >
-            <View
-              style={{
-                width: b.size,
-                height: b.size,
-                borderRadius: b.size / 2,
-                backgroundColor: color,
-                opacity: isSel ? 1 : 0.85,
-                borderWidth: isSel ? 2 : 0,
-                borderColor: colors.text,
-                shadowColor: color,
-                shadowOpacity: 0.9,
-                shadowRadius: 8,
-                elevation: isSel ? 6 : 0,
-              }}
+            <BlipDot
+              size={b.size}
+              color={color}
+              selected={isSel}
+              angleDeg={(Math.atan2(b.y, b.x) * 180) / Math.PI}
+              spin={reduceMotion ? null : spin}
             />
             {showLabel ? (
               <Text
@@ -189,5 +182,53 @@ export function RadarScope({
         )
       })}
     </View>
+  )
+}
+
+/**
+ * One contact on the scope. It flares when the sweep passes over it and fades as the sweep moves on,
+ * like a sonar ping. Decoration only: the data underneath refreshes on its own schedule.
+ */
+function BlipDot({
+  size,
+  color,
+  selected,
+  angleDeg,
+  spin,
+}: {
+  size: number
+  color: string
+  selected: boolean
+  angleDeg: number
+  spin: SharedValue<number> | null
+}) {
+  const style = useAnimatedStyle(() => {
+    if (!spin) return { opacity: selected ? 1 : 0.85, transform: [{ scale: 1 }] }
+    // Degrees since the sweep's leading edge passed this dot (0…360).
+    const since = (((spin.value - angleDeg) % 360) + 360) % 360
+    const glow = since < 140 ? 1 - since / 140 : 0
+    return {
+      opacity: selected ? 1 : 0.45 + 0.55 * glow,
+      transform: [{ scale: 1 + 0.3 * glow * glow }],
+    }
+  })
+  return (
+    <Animated.View
+      style={[
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: color,
+          borderWidth: selected ? 2 : 0,
+          borderColor: colors.text,
+          shadowColor: color,
+          shadowOpacity: 0.9,
+          shadowRadius: 8,
+          elevation: selected ? 6 : 0,
+        },
+        style,
+      ]}
+    />
   )
 }
