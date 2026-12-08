@@ -15,6 +15,8 @@ export interface ReplayStep {
 export interface Incident {
   headline: string
   sub: string
+  /** Heavy selling is a caution (amber); creator sales and pulled liquidity are red. */
+  tone: 'danger' | 'caution'
   steps: ReplayStep[]
   liquidity: { start: number; now: number; changePct: number } | null
   tx: string | null
@@ -22,6 +24,7 @@ export interface Incident {
 
 export const LIQUIDITY_ALERT_DROP = 0.4
 const WINDOW_S = 600
+const byTime = (list: Trade[]) => [...list].sort((a, b) => a.ts - b.ts)
 
 const KIND_TITLE: Record<GuardAlert['kind'], string> = {
   CREATOR_SOLD: 'Creator wallet sold',
@@ -48,7 +51,7 @@ export function buildIncident({
   }
 
   let sub = ''
-  const near = trades.filter((t) => t.ts <= alert.ts + 60 && t.ts >= alert.ts - WINDOW_S)
+  const near = trades.filter((t) => t.ts <= alert.ts && t.ts >= alert.ts - WINDOW_S)
   if (alert.kind === 'CREATOR_SOLD') {
     const sold = near.filter((t) => t.kind === 'sell' && !!watch?.creatorWallet && t.wallet === watch.creatorWallet)
     const total = Number(alert.data.usd ?? sold.reduce((x, t) => x + t.usd, 0))
@@ -57,12 +60,18 @@ export function buildIncident({
       ts: sold[sold.length - 1]?.ts ?? alert.ts,
       status: 'danger',
       title: `Creator ${watch?.creatorWallet ? short(watch.creatorWallet) + ' ' : ''}sells ${usd(total)}`,
-      trades: sold.slice(0, 5),
+      trades: byTime(sold.slice(0, 5)),
     })
   } else if (alert.kind === 'SELL_PRESSURE') {
+    // The five biggest sells of the window, shown in the order they happened.
     const sells = near.filter((t) => t.kind === 'sell').sort((a, b) => b.usd - a.usd)
     sub = `${usd(Number(alert.data.sellUsd ?? 0))} sold vs ${usd(Number(alert.data.buyUsd ?? 0))} bought in 10 min`
-    steps.push({ ts: alert.ts, status: 'danger', title: 'Selling outweighed buying 3 to 1', trades: sells.slice(0, 5) })
+    steps.push({
+      ts: alert.ts,
+      status: 'caution',
+      title: 'Selling outweighed buying 3 to 1',
+      trades: byTime(sells.slice(0, 5)),
+    })
   } else {
     const from = Number(alert.data.from ?? watch?.baselineLiquidityUsd ?? 0)
     const to = Number(alert.data.to ?? 0)
@@ -86,6 +95,7 @@ export function buildIncident({
 
   return {
     headline: KIND_TITLE[alert.kind],
+    tone: alert.kind === 'SELL_PRESSURE' ? 'caution' : 'danger',
     sub,
     steps,
     liquidity,

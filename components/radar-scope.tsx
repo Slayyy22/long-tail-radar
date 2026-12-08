@@ -18,7 +18,7 @@ import type { RadarPool } from '@/lib/coingecko'
 import { AGE_RINGS, layoutBlips, pickLabels, radiusFor, spreadBlips } from '@/lib/radar-layout'
 
 const INNER = 18
-const LABELLED = 4 // the largest pools get a text label
+const LABELLED = 8 // up to this many dots can show a name, each only while the sweep passes it
 
 /**
  * The sonar scope. The rotating sweep is decoration only: data refreshes on its own schedule,
@@ -30,7 +30,9 @@ export function RadarScope({
   size,
   selected,
   onSelect,
+  ignoreAge = false,
 }: {
+  ignoreAge?: boolean
   pools: RadarPool[]
   now: number
   size: number
@@ -39,7 +41,10 @@ export function RadarScope({
 }) {
   const c = size / 2
   const outer = c - 12
-  const blips = useMemo(() => spreadBlips(layoutBlips(pools, now, INNER + 8, outer)), [pools, now, outer])
+  const blips = useMemo(
+    () => spreadBlips(layoutBlips(pools, now, INNER + 8, outer, ignoreAge)),
+    [pools, now, outer, ignoreAge],
+  )
   const labelled = useMemo(() => pickLabels(blips, LABELLED), [blips])
 
   const reduceMotion = useReducedMotion()
@@ -205,21 +210,56 @@ export function RadarScope({
               boot={boot}
             />
             {showLabel ? (
-              <Text
-                style={{
-                  color: isSel ? colors.text : '#cfd9d6',
-                  fontFamily: isSel ? fonts.monoBold : fonts.mono,
-                  fontSize: 10,
-                }}
-                numberOfLines={1}
-              >
-                {b.pool.symbol}
-              </Text>
+              <BlipLabel
+                text={b.pool.symbol}
+                selected={isSel}
+                angleDeg={(Math.atan2(b.y, b.x) * 180) / Math.PI}
+                spin={reduceMotion ? null : spin}
+                boot={boot}
+              />
             ) : null}
           </Pressable>
         )
       })}
     </View>
+  )
+}
+
+/**
+ * A dot's name. It appears as the sweep reaches the dot and fades out as the sweep moves on, so the
+ * scope stays clean; the selected dot keeps its name. Without motion the names simply stay on.
+ */
+function BlipLabel({
+  text,
+  selected,
+  angleDeg,
+  spin,
+  boot,
+}: {
+  text: string
+  selected: boolean
+  angleDeg: number
+  spin: SharedValue<number> | null
+  boot: SharedValue<number>
+}) {
+  const style = useAnimatedStyle(() => {
+    const appear = interpolate(boot.value, [0.71, 1], [0, 1], Extrapolation.CLAMP)
+    if (selected || !spin) return { opacity: appear }
+    const since = (((spin.value - angleDeg) % 360) + 360) % 360
+    // Full for the first 60° after the sweep passes, then fades out by 200°.
+    const v = since < 60 ? 1 : since < 200 ? 1 - (since - 60) / 140 : 0
+    return { opacity: v * appear }
+  })
+  return (
+    <Animated.Text
+      style={[
+        { color: selected ? colors.text : '#cfd9d6', fontFamily: selected ? fonts.monoBold : fonts.mono, fontSize: 10 },
+        style,
+      ]}
+      numberOfLines={1}
+    >
+      {text}
+    </Animated.Text>
   )
 }
 

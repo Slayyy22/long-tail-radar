@@ -68,12 +68,18 @@ export default function IncidentScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
   }, [incident])
 
+  const caution = incident?.tone === 'caution'
+  const toneFg = caution ? colors.caution : colors.danger
+  const toneText = caution ? colors.cautionText : colors.dangerText
+  const toneHead = caution ? '#1d170b' : '#1d0d10'
+  const toneBox = caution ? { bg: '#16120a', border: '#3a2e14' } : { bg: '#140c0d', border: '#3a1a1d' }
+
   return (
     <SafeAreaView style={t.screen} edges={['top']}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         <Animated.View
           entering={reduceMotion ? undefined : FadeIn.duration(350)}
-          style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 22, backgroundColor: '#1d0d10', gap: 14 }}
+          style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 22, backgroundColor: toneHead, gap: 14 }}
         >
           <View style={[t.row, { justifyContent: 'space-between' }]}>
             <Pressable
@@ -92,7 +98,7 @@ export default function IncidentScreen() {
             >
               <ChevronLeft size={20} color={colors.text} strokeWidth={1.8} />
             </Pressable>
-            <Text style={[t.mono, { fontSize: 10, letterSpacing: 2, color: colors.dangerText }]}>
+            <Text style={[t.mono, { fontSize: 10, letterSpacing: 2, color: toneText }]}>
               INCIDENT{symbol ? ` · ${symbol.toUpperCase()}` : ''}
             </Text>
             <Text style={[t.mono, { fontSize: 11, color: '#a9bab6' }]}>{alert ? clock(alert.ts) : ''}</Text>
@@ -104,19 +110,17 @@ export default function IncidentScreen() {
                 height: 58,
                 borderRadius: 29,
                 borderWidth: 2,
-                borderColor: colors.danger,
+                borderColor: toneFg,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: 'rgba(255,107,107,0.10)',
+                backgroundColor: toneFg + '1a',
               }}
             >
-              <ShieldAlert size={26} color={colors.danger} strokeWidth={1.8} />
+              <ShieldAlert size={26} color={toneFg} strokeWidth={1.8} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={[t.h1, { fontSize: 24 }]}>{incident?.headline ?? 'Nightwatch alert'}</Text>
-              {incident?.sub ? (
-                <Text style={[t.mono, { fontSize: 12, color: colors.dangerText }]}>{incident.sub}</Text>
-              ) : null}
+              {incident?.sub ? <Text style={[t.mono, { fontSize: 12, color: toneText }]}>{incident.sub}</Text> : null}
             </View>
           </View>
         </Animated.View>
@@ -148,7 +152,12 @@ export default function IncidentScreen() {
                         style={{
                           flex: 1,
                           width: 2,
-                          backgroundColor: s.status === 'danger' ? colors.dangerBorder : colors.cardBorder,
+                          backgroundColor:
+                            s.status === 'danger'
+                              ? colors.dangerBorder
+                              : s.status === 'caution'
+                                ? colors.cautionBorder
+                                : colors.cardBorder,
                         }}
                       />
                     )}
@@ -159,7 +168,7 @@ export default function IncidentScreen() {
                         style={[
                           t.body,
                           { flex: 1, color: s.status === 'unknown' ? colors.textDim : colors.text },
-                          s.status === 'danger' && { fontFamily: fonts.semibold },
+                          (s.status === 'danger' || s.status === 'caution') && { fontFamily: fonts.semibold },
                         ]}
                       >
                         {s.title}
@@ -173,24 +182,31 @@ export default function IncidentScreen() {
                         style={{
                           padding: 10,
                           borderRadius: 12,
-                          backgroundColor: '#140c0d',
+                          backgroundColor: toneBox.bg,
                           borderWidth: 1,
-                          borderColor: '#3a1a1d',
+                          borderColor: toneBox.border,
                           gap: 4,
                         }}
                       >
                         {s.trades.map((tr) => (
                           <View key={tr.tx} style={[t.row, { justifyContent: 'space-between' }]}>
-                            <Text style={[t.mono, { fontSize: 11, color: '#a9bab6' }]}>{clockSec(tr.ts)}</Text>
+                            <Text style={[t.mono, { fontSize: 11, color: '#a9bab6', width: 76 }]}>
+                              {clockSec(tr.ts)}
+                            </Text>
                             <Text
                               style={[
                                 t.mono,
-                                { fontSize: 11, color: tr.kind === 'sell' ? colors.danger : colors.accent },
+                                {
+                                  flex: 1,
+                                  textAlign: 'center',
+                                  fontSize: 11,
+                                  color: tr.kind === 'sell' ? colors.danger : colors.accent,
+                                },
                               ]}
                             >
                               {tr.kind.toUpperCase()}
                             </Text>
-                            <Text style={[t.mono, { fontSize: 11 }]}>{usd(tr.usd)}</Text>
+                            <Text style={[t.mono, { fontSize: 11, width: 76, textAlign: 'right' }]}>{usd(tr.usd)}</Text>
                           </View>
                         ))}
                       </View>

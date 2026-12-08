@@ -503,21 +503,29 @@ export function buildScan({
   return { signals: s, danger, caution, ok: count('ok'), unknown: count('unknown'), headline }
 }
 
-/** Quick flags for a radar row, from the pool list alone (no extra requests). */
-export function quickFlags(p: RadarPool, now: number): { label: string; status: Status }[] {
+/**
+ * Quick flags for a radar row, from the pool list alone (no extra requests).
+ * `ignoreAge`: on the New filter every pool is young by choice, so the age flags are left out and the
+ * colour shows the other risks instead.
+ */
+export function quickFlags(p: RadarPool, now: number, ignoreAge = false): { label: string; status: Status }[] {
   const out: { label: string; status: Status }[] = []
   if (p.liquidityUsd != null && p.liquidityUsd < 100) out.push({ label: 'liquidity gone', status: 'danger' })
   else if (p.liquidityUsd != null && p.liquidityUsd < THRESHOLDS.liquidity.danger)
     out.push({ label: 'thin liquidity', status: 'danger' })
   else if (p.liquidityUsd != null && p.liquidityUsd < THRESHOLDS.liquidity.caution)
     out.push({ label: 'low liquidity', status: 'caution' })
-  if (p.createdAt != null && now - p.createdAt < THRESHOLDS.poolAge.danger)
-    out.push({ label: 'under 1h old', status: 'danger' })
-  else if (p.createdAt != null && now - p.createdAt < THRESHOLDS.poolAge.caution)
-    out.push({ label: 'new pool', status: 'caution' })
   if (p.sellers1h > 0 && p.buyers1h > 0 && p.sellers1h > 2 * p.buyers1h)
     out.push({ label: 'more sellers', status: 'caution' })
   if (p.buyers1h >= 100 && p.sellers1h * 10 < p.buyers1h) out.push({ label: 'almost no sellers', status: 'caution' })
   if (p.change1h != null && p.change1h <= -30) out.push({ label: `${p.change1h.toFixed(0)}% in 1h`, status: 'caution' })
-  return out
+  // Age last: on the New filter every pool is young, so it should not hide the more specific flags.
+  if (ignoreAge) {
+    // age left out on purpose
+  } else if (p.createdAt != null && now - p.createdAt < THRESHOLDS.poolAge.danger)
+    out.push({ label: 'under 1h old', status: 'danger' })
+  else if (p.createdAt != null && now - p.createdAt < THRESHOLDS.poolAge.caution)
+    out.push({ label: 'new pool', status: 'caution' })
+  // Red before amber; within a colour, the order above (most specific first).
+  return out.sort((x, y) => (x.status === 'danger' ? 0 : 1) - (y.status === 'danger' ? 0 : 1))
 }

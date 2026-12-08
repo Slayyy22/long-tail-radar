@@ -278,4 +278,17 @@ describe('sell-side checks', () => {
     expect(top([old])?.detail).toMatch(/treasury/)
     expect(top([pool])?.status).toBe('danger')
   })
+
+  it('leaves age out of the quick flags on the New filter', () => {
+    const young = {
+      ...pool,
+      createdAt: NOW - 1800,
+      liquidityUsd: 200_000,
+      buyers1h: 50,
+      sellers1h: 40,
+      change1h: 5,
+    } as any
+    expect(quickFlags(young, NOW).map((f) => f.label)).toEqual(['under 1h old'])
+    expect(quickFlags(young, NOW, true)).toEqual([])
+  })
 })

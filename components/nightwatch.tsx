@@ -20,8 +20,8 @@ export type ShieldTone = 'ok' | 'caution' | 'danger'
  */
 const SHIELD = {
   ok: { fg: colors.accent, bg: '#0f2a22', ring: 'rgba(126,224,168,', label: 'TOKENS WATCHED' },
-  caution: { fg: colors.caution, bg: '#2a210c', ring: 'rgba(245,185,66,', label: 'WATCHED · CHECK ALERTS' },
-  danger: { fg: colors.danger, bg: '#2c1214', ring: 'rgba(255,107,107,', label: 'WATCHED · ALERTS TODAY' },
+  caution: { fg: colors.caution, bg: '#2a210c', ring: 'rgba(245,185,66,', label: 'TOKENS WATCHED' },
+  danger: { fg: colors.danger, bg: '#2c1214', ring: 'rgba(255,107,107,', label: 'TOKENS WATCHED' },
 } as const
 
 /** One ring that grows out of the shield and fades, on a 2.4 s loop. */

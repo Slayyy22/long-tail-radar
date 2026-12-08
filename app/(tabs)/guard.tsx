@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
-import { Bell, X } from 'lucide-react-native'
+import * as Haptics from 'expo-haptics'
+import { Bell, ChevronDown, X } from 'lucide-react-native'
+import { useState } from 'react'
+import Animated, { FadeInDown } from 'react-native-reanimated'
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Attribution } from '@/components/attribution'
@@ -320,52 +323,133 @@ function WatchRow({
   onStop: () => void
   stopping: boolean
 }) {
+  const [open, setOpen] = useState(false)
   const lights = watchLights(w, alerts, now)
-  const latest = alerts.find((a) => a.watch_id === w.id && now - a.ts < 86400)
+  const mine = alerts.filter((a) => a.watch_id === w.id)
+  const latest = mine.find((a) => now - a.ts < 86400)
   const hot = lights.includes('danger')
+  const kindColor = (a: GuardAlert) => (a.kind === 'SELL_PRESSURE' ? colors.caution : colors.danger)
   return (
-    <Pressable
-      onPress={() =>
-        latest ? openIncident(latest) : router.push({ pathname: '/token/[mint]', params: { mint: w.mint } })
-      }
-      accessibilityRole="button"
-      accessibilityLabel={`${w.symbol}${latest ? ', open incident' : ''}`}
-      style={({ pressed }) => [
-        t.row,
-        {
-          gap: 12,
-          padding: 14,
-          borderRadius: radius.lg,
-          backgroundColor: hot ? '#140c0d' : colors.card,
-          borderWidth: hot ? 1 : 0,
-          borderColor: '#3a1a1d',
-          opacity: pressed ? 0.8 : 1,
-        },
-      ]}
+    <View
+      style={{
+        borderRadius: radius.lg,
+        backgroundColor: hot ? '#140c0d' : colors.card,
+        borderWidth: hot ? 1 : 0,
+        borderColor: '#3a1a1d',
+        overflow: 'hidden',
+      }}
     >
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[t.h2, { fontSize: 15 }]}>{w.symbol}</Text>
-        <Text style={[t.mono, { fontSize: 11, color: latest ? colors.dangerText : colors.textDim }]} numberOfLines={1}>
-          {latest
-            ? `${KIND_LABEL[latest.kind]} · ${age(Math.max(60, now - latest.ts))} ago`
-            : `LP at start ${usd(w.startLiquidityUsd ?? w.baselineLiquidityUsd)} · since ${age(Math.max(60, now - w.createdAt))}`}
-        </Text>
-      </View>
-      <StatusLights statuses={lights} />
       <Pressable
-        onPress={onStop}
-        disabled={stopping}
-        hitSlop={10}
+        onPress={() => {
+          Haptics.selectionAsync().catch(() => {})
+          setOpen((o) => !o)
+        }}
         accessibilityRole="button"
-        accessibilityLabel={`Stop guarding ${w.symbol}`}
-        style={{ padding: 4 }}
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${w.symbol}, ${mine.length} alert${mine.length === 1 ? '' : 's'}, ${open ? 'hide' : 'show'} alerts`}
+        style={({ pressed }) => [t.row, { gap: 12, padding: 14, opacity: pressed ? 0.8 : 1 }]}
       >
-        {stopping ? (
-          <ActivityIndicator size="small" color={colors.textFaint} />
-        ) : (
-          <X size={16} color={colors.textFaint} strokeWidth={1.8} />
-        )}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[t.h2, { fontSize: 15 }]}>
+            {w.symbol}
+            {mine.length ? (
+              <Text style={[t.mono, { fontSize: 11, color: colors.textFaint }]}>
+                {'  '}
+                {mine.length} alert{mine.length > 1 ? 's' : ''}
+              </Text>
+            ) : null}
+          </Text>
+          <Text
+            style={[
+              t.mono,
+              {
+                fontSize: 11,
+                color: !latest
+                  ? colors.textDim
+                  : latest.kind === 'SELL_PRESSURE'
+                    ? colors.cautionText
+                    : colors.dangerText,
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {latest
+              ? `${KIND_LABEL[latest.kind]} · ${age(Math.max(60, now - latest.ts))} ago`
+              : `LP at start ${usd(w.startLiquidityUsd ?? w.baselineLiquidityUsd)} · since ${age(Math.max(60, now - w.createdAt))}`}
+          </Text>
+        </View>
+        <StatusLights statuses={lights} />
+        <ChevronDown
+          size={16}
+          color={colors.textFaint}
+          strokeWidth={1.8}
+          style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}
+        />
       </Pressable>
-    </Pressable>
+
+      {open ? (
+        <Animated.View entering={FadeInDown.duration(200)} style={{ paddingHorizontal: 14, paddingBottom: 12, gap: 2 }}>
+          <View style={{ height: 1, backgroundColor: hot ? '#3a1a1d' : colors.cardBorder, marginBottom: 6 }} />
+          {mine.length ? (
+            mine.slice(0, 8).map((a, i) => (
+              <Pressable
+                key={`${a.ts}-${a.kind}-${i}`}
+                onPress={() => openIncident(a)}
+                accessibilityRole="button"
+                accessibilityLabel={`${KIND_LABEL[a.kind]}, ${age(Math.max(60, now - a.ts))} ago, open replay`}
+                style={[t.row, { gap: 10, minHeight: 44 }]}
+              >
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: kindColor(a) }} />
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      t.mono,
+                      { fontSize: 12, color: a.kind === 'SELL_PRESSURE' ? colors.cautionText : colors.dangerText },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {KIND_LABEL[a.kind]}
+                    {a.kind === 'CREATOR_SOLD' && a.data.usd ? ` ${usd(Number(a.data.usd))}` : ''}
+                  </Text>
+                  <Text style={[t.mono, { fontSize: 10, color: colors.textFaint }]} numberOfLines={1}>
+                    {a.body}
+                  </Text>
+                </View>
+                <Text style={[t.mono, { fontSize: 11, color: colors.textFaint }]}>
+                  {age(Math.max(60, now - a.ts))} ago ›
+                </Text>
+              </Pressable>
+            ))
+          ) : (
+            <Text style={[t.mono, { fontSize: 11, color: colors.textDim, paddingVertical: 8 }]}>
+              No alerts yet · checked every minute since {age(Math.max(60, now - w.createdAt))} ago
+            </Text>
+          )}
+          <View style={[t.row, { justifyContent: 'space-between', marginTop: 4 }]}>
+            <Pressable
+              onPress={() => router.push({ pathname: '/token/[mint]', params: { mint: w.mint } })}
+              accessibilityRole="button"
+              style={{ minHeight: 44, justifyContent: 'center' }}
+            >
+              <Text style={[t.mono, { fontSize: 12, color: colors.accent }]}>Open token scan ›</Text>
+            </Pressable>
+            <Pressable
+              onPress={onStop}
+              disabled={stopping}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${w.symbol} from Nightwatch`}
+              style={[t.row, { gap: 6, minHeight: 44 }]}
+            >
+              {stopping ? (
+                <ActivityIndicator size="small" color={colors.textFaint} />
+              ) : (
+                <X size={14} color={colors.textFaint} strokeWidth={1.8} />
+              )}
+              <Text style={[t.mono, { fontSize: 12, color: colors.textDim }]}>Stop watching</Text>
+            </Pressable>
+          </View>
+        </Animated.View>
+      ) : null}
+    </View>
   )
 }

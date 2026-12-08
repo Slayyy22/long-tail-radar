@@ -52,7 +52,7 @@ export function worstStatus(statuses: Status[]): Status {
 export const radiusFor = (ageSec: number | null, inner: number, outer: number) =>
   inner + ageFraction(ageSec) * (outer - inner)
 
-export function layoutBlips(pools: RadarPool[], now: number, inner: number, outer: number): Blip[] {
+export function layoutBlips(pools: RadarPool[], now: number, inner: number, outer: number, ignoreAge = false): Blip[] {
   return pools.map((pool) => {
     const r = radiusFor(pool.createdAt != null ? now - pool.createdAt : null, inner, outer)
     const a = hashAngle(pool.pool)
@@ -61,7 +61,7 @@ export function layoutBlips(pools: RadarPool[], now: number, inner: number, oute
       x: Math.cos(a) * r,
       y: Math.sin(a) * r,
       size: blipSize(pool.liquidityUsd),
-      status: worstStatus(quickFlags(pool, now).map((f) => f.status)),
+      status: worstStatus(quickFlags(pool, now, ignoreAge).map((f) => f.status)),
     }
   })
 }
@@ -100,12 +100,34 @@ export function spreadBlips(blips: Blip[], gap = 3, passes = 6): Blip[] {
   return out.map(({ r, a, ...b }) => ({ ...b, x: Math.cos(a) * r, y: Math.sin(a) * r }))
 }
 
-/** Pick which dots get a text label: biggest first, skipping any too close to one already labelled. */
-export function pickLabels(blips: Blip[], max = 4, minDist = 46): Set<string> {
-  const chosen: Blip[] = []
-  for (const b of [...blips].sort((x, y) => (y.pool.liquidityUsd ?? 0) - (x.pool.liquidityUsd ?? 0))) {
-    if (chosen.length >= max) break
-    if (chosen.every((c) => Math.hypot(c.x - b.x, c.y - b.y) >= minDist)) chosen.push(b)
+/**
+ * Pick which dots get a text label: biggest first. The label sits beside the dot on the side facing the
+ * centre (as the scope draws it); a dot is skipped if that text box would cover another dot or label.
+ */
+export function pickLabels(blips: Blip[], max = 4, charW = 7, h = 14): Set<string> {
+  type Box = { l: number; r: number; t: number; b: number }
+  const boxOf = (b: Blip): Box => {
+    const w = b.pool.symbol ? b.pool.symbol.length * charW + 6 : 30
+    const edge = b.size / 2 + 5
+    return b.x > 0
+      ? { l: b.x - edge - w, r: b.x - edge, t: b.y - h / 2, b: b.y + h / 2 }
+      : { l: b.x + edge, r: b.x + edge + w, t: b.y - h / 2, b: b.y + h / 2 }
   }
-  return new Set(chosen.map((b) => b.pool.pool))
+  const hitsDot = (box: Box, d: Blip) => {
+    const cx = Math.max(box.l, Math.min(d.x, box.r))
+    const cy = Math.max(box.t, Math.min(d.y, box.b))
+    return Math.hypot(cx - d.x, cy - d.y) < d.size / 2 + 2
+  }
+  const overlap = (p: Box, q: Box) => p.l < q.r && q.l < p.r && p.t < q.b && q.t < p.b
+  const chosen: Box[] = []
+  const ids: string[] = []
+  for (const b of [...blips].sort((x, y) => (y.pool.liquidityUsd ?? 0) - (x.pool.liquidityUsd ?? 0))) {
+    if (ids.length >= max) break
+    const box = boxOf(b)
+    if (blips.some((d) => d !== b && hitsDot(box, d))) continue
+    if (chosen.some((c) => overlap(c, box))) continue
+    chosen.push(box)
+    ids.push(b.pool.pool)
+  }
+  return new Set(ids)
 }

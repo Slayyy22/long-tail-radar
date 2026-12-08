@@ -95,8 +95,10 @@ describe('spreading and labels', () => {
     expect(Math.hypot(b.x, b.y)).toBeCloseTo(Math.hypot(100, 4), 0)
     void now
   })
-  it('does not label two dots on top of each other', () => {
-    const set = pickLabels([mk('big', 0, 0, 1e6), mk('near', 10, 0, 5e5), mk('far', 100, 0, 1e5)])
-    expect([...set].sort()).toEqual(['big', 'far'])
+  it('skips a label that would cover another dot', () => {
+    // 'big' sits left of centre, so its label runs right, straight over 'blocker'.
+    const set = pickLabels([mk('big', -100, 0, 1e6), mk('blocker', -70, 0, 1e3), mk('free', 0, 100, 1e5)])
+    expect(set.has('big')).toBe(false)
+    expect(set.has('free')).toBe(true)
   })
 })

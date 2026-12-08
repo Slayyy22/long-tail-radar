@@ -53,6 +53,7 @@ export default function RadarScreen() {
   const now = Math.floor(q.dataUpdatedAt / 1000)
   const pools = q.data ?? []
   const active = FILTERS.filter((f) => filters.includes(f.key))
+  const newOnly = filters.includes('new')
   const note = `CoinGecko screener · 1h trending${active.length ? ' · ' + active.map((f) => f.note).join(' · ') : ''}`
   const sel = pools.find((p) => p.pool === selected) ?? null
   const scopeSize = Math.min(width - 40, 340)
@@ -69,6 +70,7 @@ export default function RadarScreen() {
           <RadarScope
             pools={pools}
             now={now}
+            ignoreAge={newOnly}
             size={scopeSize}
             selected={selected}
             onSelect={(p) => {
@@ -82,7 +84,7 @@ export default function RadarScreen() {
         </Text>
       </View>
 
-      {sel ? <Preview p={sel} now={now} /> : null}
+      {sel ? <Preview p={sel} now={now} ignoreAge={newOnly} /> : null}
 
       <View style={[t.row, { gap: 6, paddingTop: 14 }]}>
         {FILTERS.map((f) => {
@@ -146,7 +148,7 @@ export default function RadarScreen() {
           />
         }
         ListHeaderComponent={header}
-        renderItem={({ item }) => <PoolRow p={item} now={now} />}
+        renderItem={({ item }) => <PoolRow p={item} now={now} ignoreAge={newOnly} />}
         ListFooterComponent={<Attribution />}
         ListEmptyComponent={
           q.isLoading ? undefined : (
@@ -254,8 +256,8 @@ function ScanBar() {
 }
 
 /** Card under the scope for the tapped dot. */
-function Preview({ p, now }: { p: RadarPool; now: number }) {
-  const flags = quickFlags(p, now)
+function Preview({ p, now, ignoreAge }: { p: RadarPool; now: number; ignoreAge: boolean }) {
+  const flags = quickFlags(p, now, ignoreAge)
   const up = (p.change1h ?? 0) >= 0
   return (
     <Pressable
@@ -293,8 +295,8 @@ function Preview({ p, now }: { p: RadarPool; now: number }) {
   )
 }
 
-function PoolRow({ p, now }: { p: RadarPool; now: number }) {
-  const flags = quickFlags(p, now)
+function PoolRow({ p, now, ignoreAge }: { p: RadarPool; now: number; ignoreAge: boolean }) {
+  const flags = quickFlags(p, now, ignoreAge)
   const status = worstStatus(flags.map((f) => f.status))
   const up = (p.change1h ?? 0) >= 0
   return (
