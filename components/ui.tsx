@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Text, View, type ViewStyle } from 'react-native'
+import { Pressable, Text, View, type ViewStyle } from 'react-native'
 import type { Status } from '@/lib/scan'
 import { colors, fonts, radius, statusColor, statusSurface, t } from '@/constants/theme'
 
@@ -80,26 +80,32 @@ export function RiskCell({
   value,
   status,
   style,
+  onPress,
+  selected,
 }: {
   label: string
   value: string
   status: Status
   style?: ViewStyle
+  onPress?: () => void
+  selected?: boolean
 }) {
   const s = statusSurface[status]
   const valueColor = status === 'ok' ? colors.accent : status === 'unknown' ? colors.textFaint : statusColor[status]
   const long = value.length > 6
   return (
-    <View
-      accessible
-      accessibilityLabel={`${label}: ${value}`}
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${label}: ${value}${onPress ? ', explain' : ''}`}
       style={[
         {
           flex: 1,
           height: 56,
           borderRadius: 14,
           backgroundColor: s.bg,
-          borderColor: s.border,
+          borderColor: selected ? colors.text : s.border,
           borderWidth: 1,
           paddingVertical: 9,
           paddingHorizontal: 11,
@@ -118,7 +124,7 @@ export function RiskCell({
       >
         {value}
       </Text>
-    </View>
+    </Pressable>
   )
 }
 

@@ -1,4 +1,4 @@
-import { RPC_URL } from '@/lib/mint-account'
+import { rpc, TOKEN_2022_PROGRAM } from '@/lib/rpc'
 
 /**
  * Seeker status for a wallet, read from Solana mainnet.
@@ -8,23 +8,10 @@ import { RPC_URL } from '@/lib/mint-account'
 
 export const SGT_GROUP = 'GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te'
 export const SKR_MINT = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
-const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 
 export interface SeekerStatus {
   genesis: boolean
   skr: number
-}
-
-async function rpc(method: string, params: unknown[]): Promise<any> {
-  const res = await fetch(RPC_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-  })
-  if (!res.ok) throw new Error(`RPC ${res.status}`)
-  const j = await res.json()
-  if (j.error) throw new Error(j.error.message ?? 'RPC error')
-  return j.result
 }
 
 /** Mints of NFT-like token accounts (amount 1, 0 decimals) from a getTokenAccountsByOwner result. */
@@ -57,7 +44,7 @@ export function tokenBalance(result: any): number {
 
 export async function fetchSeekerStatus(owner: string): Promise<SeekerStatus> {
   const [t22, skr] = await Promise.all([
-    rpc('getTokenAccountsByOwner', [owner, { programId: TOKEN_2022 }, { encoding: 'jsonParsed' }]),
+    rpc('getTokenAccountsByOwner', [owner, { programId: TOKEN_2022_PROGRAM }, { encoding: 'jsonParsed' }]),
     rpc('getTokenAccountsByOwner', [owner, { mint: SKR_MINT }, { encoding: 'jsonParsed' }]),
   ])
   const mints = nftMints(t22).slice(0, 100)

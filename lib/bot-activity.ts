@@ -29,6 +29,8 @@ export interface BotActivity {
   repeatedSizeShare: number
   /** Wallets that both bought and sold in the window. */
   roundTripWallets: number
+  /** The wallet that sold the most USD, and its share of all USD sold (0–1); null with no sells. */
+  topSeller: { wallet: string; share: number; usd: number; isCreator: boolean } | null
   top: WalletActivity[]
   status: Status
   summary: string
@@ -103,6 +105,12 @@ export function botActivity(trades: Trade[], creator: string | null, topN = 8): 
       ? `Trading is spread across ${by.size} wallets; no strong bot pattern in the last ${trades.length} trades.`
       : `The 5 busiest wallets made ${pctTxt(top5Share)} of the last ${trades.length} trades; ${pctTxt(repeatedSizeShare)} of trades repeat the same size.`
 
+  const biggest = [...by.values()].sort((x, y) => y.soldUsd - x.soldUsd)[0]
+  const topSeller =
+    soldUsd > 0 && biggest && biggest.soldUsd > 0
+      ? { wallet: biggest.wallet, share: biggest.soldUsd / soldUsd, usd: biggest.soldUsd, isCreator: biggest.isCreator }
+      : null
+
   return {
     trades: trades.length,
     wallets: by.size,
@@ -113,6 +121,7 @@ export function botActivity(trades: Trade[], creator: string | null, topN = 8): 
     top5Share,
     repeatedSizeShare,
     roundTripWallets: ranked.filter((a) => a.buys > 0 && a.sells > 0).length,
+    topSeller,
     top: ranked.slice(0, topN),
     status,
     summary,

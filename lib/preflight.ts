@@ -68,7 +68,7 @@ export function preflightCells(signals: Signal[]): Cell[] {
 
 /** The tag on an evidence card says what the fact means: red flag, caution, clear, or no data. */
 export function evidenceTag(s: Signal): TagKind {
-  if (INFO_KEYS.includes(s.key)) return 'info'
+  if (INFO_KEYS.includes(s.key) && s.status === 'unknown') return 'info'
   if (s.status === 'danger') return 'critical'
   if (s.status === 'caution') return 'caution'
   if (s.status === 'unknown') return 'unavailable'
@@ -76,7 +76,7 @@ export function evidenceTag(s: Signal): TagKind {
 }
 
 const SELL_KEYS = ['honeypot', 'nonTransferable', 'paused', 'defaultFrozen', 'sellRoute', 'sells']
-const INFO_KEYS = ['metadata']
+const INFO_KEYS = ['metadata', 'launchpad']
 
 /** The strongest sign that selling may not work, for a banner above the Pre-Flight grid. */
 export function sellWarning(signals: Signal[]): Signal | null {

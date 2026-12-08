@@ -240,7 +240,12 @@ describe('sell-side checks', () => {
       pools: [pool],
       trades: [],
       now: NOW,
-      holders: { realTop10Pct: 22, excluded: [{ rank: 1, address: 'P', label: null, pct: 74 }], excludedPct: 74 },
+      holders: {
+        realTop10Pct: 22,
+        excluded: [{ rank: 1, address: 'P', label: null, pct: 74 }],
+        excludedPct: 74,
+        pnl: null,
+      },
     })
     expect(get(s, 'top10')).toMatchObject({ label: 'Top 10 real wallets', value: '22.0%', status: 'ok' })
     expect(get(s, 'top10')?.detail).toContain('top 10 with them: 96.0%')

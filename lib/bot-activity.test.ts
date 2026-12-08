@@ -40,4 +40,12 @@ describe('bot activity', () => {
     const a = botActivity([tr(0, 'A', 'buy', 5), tr(1, 'A', 'sell', 5)], null)!
     expect(a.status).toBe('unknown')
   })
+
+  it('names the biggest seller and its share of all selling', () => {
+    const trades = [tr(0, 'A', 'sell', 460), tr(1, 'B', 'sell', 300), tr(2, 'C', 'sell', 240), tr(3, 'D', 'buy', 999)]
+    const a = botActivity(trades, 'A')!
+    expect(a.topSeller).toMatchObject({ wallet: 'A', isCreator: true })
+    expect(a.topSeller!.share).toBeCloseTo(0.46)
+    expect(botActivity([tr(0, 'X', 'buy', 5)], null)!.topSeller).toBeNull()
+  })
 })

@@ -31,7 +31,7 @@ export const ROUTES: { re: RegExp; ttl: number }[] = [
 const ALLOWED_QUERY = new Set([
   "token", "aggregate", "limit", "before_timestamp", "currency", "include", "page", "duration",
   "trade_volume_in_usd_greater_than", "include_market_cap", "include_24hr_vol", "include_24hr_price_change", "holders",
-  "sort", "checks", "reserve_in_usd_min", "pool_created_hour_max",
+  "sort", "checks", "reserve_in_usd_min", "pool_created_hour_max", "include_pnl_details",
 ])
 
 const MEGAFILTER = "/onchain/pools/megafilter"

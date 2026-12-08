@@ -4,6 +4,7 @@ import { ChevronLeft, ExternalLink, ShieldAlert } from 'lucide-react-native'
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Attribution } from '@/components/attribution'
+import { SellCard } from '@/components/sell-card'
 import { colors, fonts, statusColor, t } from '@/constants/theme'
 import { fetchTokenPools, fetchTrades } from '@/lib/coingecko'
 import { age, usd } from '@/lib/format'
@@ -210,6 +211,9 @@ export default function IncidentScreen() {
                   <Text style={{ color: colors.text, fontFamily: fonts.medium, fontSize: 14 }}>Transaction</Text>
                 </Pressable>
               ) : null}
+            </View>
+            <View style={{ marginTop: 16 }}>
+              <SellCard mint={mint} symbol={symbol || 'token'} />
             </View>
             {alert ? (
               <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 12 }]}>

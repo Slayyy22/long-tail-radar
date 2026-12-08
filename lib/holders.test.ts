@@ -38,3 +38,30 @@ describe('real-wallet top 10', () => {
     expect(holderView([h(1, 'A', 50)], [])).toBeNull()
   })
 })
+
+describe('top holder profit', () => {
+  it('counts the biggest real wallets that are up 100%+ from CoinGecko PnL', () => {
+    const holders = [
+      { rank: 1, address: 'POOL', label: null, pct: 50 },
+      ...Array.from({ length: 10 }, (_, i) => ({
+        rank: i + 2,
+        address: `W${i}`,
+        label: null,
+        pct: 3,
+        valueUsd: 1000,
+        unrealizedUsd: i < 6 ? 700 : -100, // 6 wallets: 700 profit on 300 paid = +233%
+        unrealizedPct: i < 6 ? 233 : -9,
+        sells: i === 0 ? 2 : 0,
+      })),
+    ]
+    const v = holderView(holders, ['POOL'])!
+    expect(v.pnl).toEqual({ known: 10, upBig: 6, inLoss: 4, upBigSupplyPct: 18, haveSold: 1 })
+  })
+
+  it('computes paper profit percent from the USD fields', async () => {
+    const { pnlPct } = await import('@/lib/coingecko')
+    expect(pnlPct(1000, 700)).toBeCloseTo(233.33, 1)
+    expect(pnlPct(1000, -100)).toBeCloseTo(-9.09, 1)
+    expect(pnlPct(null, 5)).toBeNull()
+  })
+})

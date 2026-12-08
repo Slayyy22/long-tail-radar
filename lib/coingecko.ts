@@ -311,6 +311,20 @@ export interface TopHolder {
   address: string
   label: string | null
   pct: number
+  /** USD value of the position now. */
+  valueUsd?: number | null
+  /** Paper profit in USD and in percent of what was paid (computed from the USD fields). */
+  unrealizedUsd?: number | null
+  unrealizedPct?: number | null
+  buys?: number | null
+  sells?: number | null
+}
+
+/** Percent paper profit from value and unrealized PnL in USD: profit / (value − profit). */
+export function pnlPct(valueUsd: number | null, unrealizedUsd: number | null): number | null {
+  if (valueUsd == null || unrealizedUsd == null) return null
+  const cost = valueUsd - unrealizedUsd
+  return cost > 0 ? (unrealizedUsd / cost) * 100 : null
 }
 
 export function parseTopHolders(json: any): TopHolder[] {
@@ -319,15 +333,70 @@ export function parseTopHolders(json: any): TopHolder[] {
   for (const h of list) {
     const pct = num(h?.percentage)
     if (typeof h?.address !== 'string' || pct == null) continue
+    const valueUsd = num(h.value)
+    const unrealizedUsd = num(h.unrealized_pnl_usd)
     out.push({
       rank: num(h.rank) ?? out.length + 1,
       address: h.address,
       label: typeof h.label === 'string' && h.label ? h.label : null,
       pct,
+      valueUsd,
+      unrealizedUsd,
+      unrealizedPct: pnlPct(valueUsd, unrealizedUsd),
+      buys: num(h.total_buy_count),
+      sells: num(h.total_sell_count),
     })
   }
   return out.sort((a, b) => a.rank - b.rank)
 }
 
 export const fetchTopHolders = async (mint: string) =>
-  parseTopHolders(await get(`/tokens/${mint}/top_holders`, { holders: '40' }))
+  parseTopHolders(await get(`/tokens/${mint}/top_holders`, { holders: '40', include_pnl_details: 'true' }))
+
+// ---------------------------------------------------------------- token market data (single and batch)
+
+export interface TokenMarket {
+  mint: string
+  symbol: string
+  name: string
+  priceUsd: number | null
+  fdvUsd: number | null
+  marketCapUsd: number | null
+  reserveUsd: number | null
+  /** Pump.fun-style launchpad: bonding-curve progress and whether it graduated to a DEX pool. */
+  launchpad: { progressPct: number | null; completed: boolean } | null
+}
+
+const toMarket = (d: any): TokenMarket | null => {
+  const a = d?.attributes ?? {}
+  if (typeof a.address !== 'string') return null
+  const lp = a.launchpad_details
+  return {
+    mint: a.address,
+    symbol: String(a.symbol ?? ''),
+    name: String(a.name ?? ''),
+    priceUsd: num(a.price_usd),
+    fdvUsd: num(a.fdv_usd),
+    marketCapUsd: num(a.market_cap_usd),
+    reserveUsd: num(a.total_reserve_in_usd),
+    launchpad:
+      lp && typeof lp === 'object'
+        ? { progressPct: num(lp.graduation_percentage), completed: lp.completed === true }
+        : null,
+  }
+}
+
+export function parseTokenMarkets(json: any): TokenMarket[] {
+  const list = Array.isArray(json?.data) ? json.data : json?.data ? [json.data] : []
+  return list.map(toMarket).filter((m: TokenMarket | null): m is TokenMarket => !!m)
+}
+
+export const fetchTokenMarket = async (mint: string) => parseTokenMarkets(await get(`/tokens/${mint}`))[0] ?? null
+
+/** Up to 30 tokens per call (the backend's limit). */
+export async function fetchTokenMarkets(mints: string[]): Promise<TokenMarket[]> {
+  const out: TokenMarket[] = []
+  for (let i = 0; i < mints.length; i += 30)
+    out.push(...parseTokenMarkets(await get(`/tokens/multi/${mints.slice(i, i + 30).join(',')}`)))
+  return out
+}

@@ -1,26 +1,48 @@
 import { useQuery } from '@tanstack/react-query'
 import * as Haptics from 'expo-haptics'
 import { router, useLocalSearchParams } from 'expo-router'
-import { ChevronLeft, ShieldAlert } from 'lucide-react-native'
+import { ChevronLeft, Share2, ShieldAlert } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native'
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Share,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Attribution } from '@/components/attribution'
 import { BuyCard } from '@/components/buy-card'
 import { GuardCard, useGuard } from '@/components/guard-card'
+import { SellCard } from '@/components/sell-card'
 import { MiniCandles } from '@/components/mini-candles'
 import { BotPanel } from '@/components/bot-panel'
 import { SummaryPanel } from '@/components/summary-panel'
 import { buildSummary } from '@/lib/summary'
+import { EXPLAIN } from '@/lib/explain'
 import { botActivity } from '@/lib/bot-activity'
+import { earlyBuyers } from '@/lib/early'
 import { EvidenceCard, RiskCell, SectionLabel } from '@/components/ui'
 import { colors, fonts, statusColor, t } from '@/constants/theme'
-import { fetchCandles, fetchTokenInfo, fetchTokenPools, fetchTopHolders, fetchTrades, isMint } from '@/lib/coingecko'
+import {
+  fetchCandles,
+  fetchTokenInfo,
+  fetchTokenMarket,
+  fetchTokenPools,
+  fetchTopHolders,
+  fetchTrades,
+  isMint,
+} from '@/lib/coingecko'
 import { holderView } from '@/lib/holders'
 import { fetchMintAccount } from '@/lib/mint-account'
 import { age, pct, price, shortAddress } from '@/lib/format'
 import { evidenceTag, preflightCells, sellWarning } from '@/lib/preflight'
-import { getQuote, SOL_MINT } from '@/lib/jupiter'
+import { exitCheck } from '@/lib/exit'
+import { buildShareText } from '@/lib/share'
+import { ExitCard } from '@/components/exit-card'
 import { buildScan } from '@/lib/scan'
 
 export default function TokenScreen() {
@@ -92,14 +114,20 @@ function TokenCase({ mint }: { mint: string }) {
     retry: false,
   })
 
-  // Can the token be swapped back to SOL at all? A ~$5 sell quote from Jupiter.
+  // What getting out would cost: round trip and sell sizes, from live Jupiter quotes.
   const decimals = info.data?.decimals ?? null
   const px = top?.priceUsd ?? null
-  const sell = useQuery({
-    queryKey: ['sellRoute', mint, decimals, px != null],
-    queryFn: () => sellRouteCheck(mint, decimals!, px!),
+  const market = useQuery({
+    queryKey: ['market', mint],
+    queryFn: () => fetchTokenMarket(mint),
+    staleTime: 60_000,
+    retry: false,
+  })
+  const exit = useQuery({
+    queryKey: ['exit', mint, decimals, px != null],
+    queryFn: () => exitCheck(mint, decimals!, px!, Math.floor(Date.now() / 1000)),
     enabled: decimals != null && px != null && px > 0,
-    staleTime: 120_000,
+    staleTime: 60_000,
     retry: false,
   })
 
@@ -111,7 +139,7 @@ function TokenCase({ mint }: { mint: string }) {
     pools: pools.data ?? [],
     trades: trades.data ?? [],
     now,
-    sellRoute: sell.data ?? null,
+    exit: exit.data ?? null,
     holders: topHolders.data
       ? holderView(
           topHolders.data,
@@ -119,11 +147,15 @@ function TokenCase({ mint }: { mint: string }) {
         )
       : null,
     mintAccount: mintAccount.data ?? null,
+    market: market.data ?? null,
+    early: trades.data ? earlyBuyers(trades.data, top?.createdAt ?? null, info.data?.developer ?? null) : null,
   })
   const warning = sellWarning(scan.signals)
   const bots = botActivity(trades.data ?? [], info.data?.developer ?? null)
+  const early = trades.data ? earlyBuyers(trades.data, top?.createdAt ?? null, info.data?.developer ?? null) : null
   const [tab, setTab] = useState<'summary' | 'preflight' | 'bots'>('preflight')
   const summary = buildSummary(scan, bots)
+  const [explain, setExplain] = useState<string | null>(null)
   const cells = preflightCells(scan.signals)
   const symbol = info.data?.symbol || top?.name?.split(' / ')[0] || shortAddress(mint)
   const flags = scan.danger + scan.caution
@@ -168,6 +200,38 @@ function TokenCase({ mint }: { mint: string }) {
           <View style={{ backgroundColor: badge.bg, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 }}>
             <Text style={{ color: badge.fg, fontFamily: fonts.monoBold, fontSize: 11 }}>{badge.text}</Text>
           </View>
+        )}
+        {loading ? null : (
+          <Pressable
+            onPress={() =>
+              Share.share({
+                message: buildShareText({
+                  symbol,
+                  name: info.data?.name,
+                  mint,
+                  priceUsd: top?.priceUsd ?? null,
+                  liquidityUsd: top?.liquidityUsd ?? null,
+                  scan,
+                  bots,
+                  exit: exit.data ?? null,
+                  now,
+                }),
+              }).catch(() => {})
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Share the facts"
+            hitSlop={6}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 12,
+              backgroundColor: colors.card,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Share2 size={18} color="#cfd9d6" strokeWidth={1.8} />
+          </Pressable>
         )}
       </BackBar>
 
@@ -250,14 +314,33 @@ function TokenCase({ mint }: { mint: string }) {
                 </View>
               </View>
             ) : null}
+            <Pressable
+              onPress={() => setTab('summary')}
+              accessibilityRole="button"
+              accessibilityLabel={`${summary.headline} Open summary`}
+              style={[t.row, { marginTop: 16, gap: 8, flexWrap: 'wrap' }]}
+            >
+              {[
+                { n: summary.concerns.filter((c) => c.status === 'danger').length, l: 'serious', c: colors.danger },
+                { n: summary.concerns.filter((c) => c.status === 'caution').length, l: 'to watch', c: colors.caution },
+                { n: summary.goodSigns.length, l: 'good', c: colors.accent },
+              ].map((x) => (
+                <Text key={x.l} style={{ fontFamily: fonts.mono, fontSize: 12, color: x.n ? x.c : colors.textFaint }}>
+                  <Text style={{ fontFamily: fonts.monoBold }}>{x.n}</Text> {x.l}
+                </Text>
+              ))}
+              <Text style={{ fontFamily: fonts.mono, fontSize: 12, color: colors.textFaint }}>
+                · plain-words summary →
+              </Text>
+            </Pressable>
             <View
-              style={[t.row, { marginTop: 18, padding: 4, borderRadius: 14, backgroundColor: colors.card, gap: 4 }]}
+              style={[t.row, { marginTop: 10, padding: 4, borderRadius: 14, backgroundColor: colors.card, gap: 4 }]}
               accessibilityRole="tablist"
             >
               {(
                 [
                   { key: 'preflight', label: 'Pre-flight', dot: null },
-                  { key: 'bots', label: 'Bots', dot: bots?.status ?? null },
+                  { key: 'bots', label: 'Trading', dot: bots?.status ?? null },
                   { key: 'summary', label: 'Summary', dot: null },
                 ] as const
               ).map((x) => {
@@ -300,7 +383,7 @@ function TokenCase({ mint }: { mint: string }) {
             {tab === 'summary' ? (
               <SummaryPanel s={summary} />
             ) : tab === 'bots' ? (
-              <BotPanel a={bots} loading={trades.isLoading} />
+              <BotPanel a={bots} loading={trades.isLoading} early={early} />
             ) : (
               <>
                 <SectionLabel right="worst first">PRE-FLIGHT</SectionLabel>
@@ -308,11 +391,35 @@ function TokenCase({ mint }: { mint: string }) {
                   {[0, 3].map((i) => (
                     <View key={i} style={[t.row, { gap: 8 }]}>
                       {cells.slice(i, i + 3).map((c) => (
-                        <RiskCell key={c.key} label={c.label} value={c.value} status={c.status} />
+                        <RiskCell
+                          key={c.key}
+                          label={c.label}
+                          value={c.value}
+                          status={c.status}
+                          selected={explain === c.key}
+                          onPress={() => setExplain(explain === c.key ? null : c.key)}
+                        />
                       ))}
                     </View>
                   ))}
                 </View>
+                {explain && EXPLAIN[explain] ? (
+                  <View style={[t.card, { marginTop: 8, gap: 4, borderWidth: 1, borderColor: colors.blueSoft }]}>
+                    <Text style={[t.mono, { fontSize: 10, color: colors.blue }]}>
+                      WHAT IS {EXPLAIN[explain].title.toUpperCase()}?
+                    </Text>
+                    <Text style={[t.body, { fontSize: 13, color: '#c3d0cd', lineHeight: 19 }]}>
+                      {EXPLAIN[explain].text}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 6 }]}>
+                    Tap a cell to see what it means
+                  </Text>
+                )}
+
+                <SectionLabel right="if you sell now">EXIT CHECK</SectionLabel>
+                <ExitCard e={exit.data ?? null} loading={exit.isLoading} />
 
                 <SectionLabel right={`${scan.signals.length} checks`}>EVIDENCE</SectionLabel>
                 <View style={{ gap: 8 }}>
@@ -342,6 +449,7 @@ function TokenCase({ mint }: { mint: string }) {
                   if (arm) guard.start()
                 }}
               />
+              <SellCard mint={mint} symbol={symbol} />
               <GuardCard guard={guard} symbol={symbol} />
             </View>
 
@@ -355,17 +463,4 @@ function TokenCase({ mint }: { mint: string }) {
       </ScrollView>
     </SafeAreaView>
   )
-}
-
-/** 'none' when Jupiter says there is no route back to SOL; null when the check itself failed. */
-async function sellRouteCheck(mint: string, decimals: number, priceUsd: number): Promise<'found' | 'none' | null> {
-  const tokens = Math.max(1, 5 / priceUsd)
-  const raw = BigInt(Math.floor(tokens * 10 ** Math.min(decimals, 12))) * 10n ** BigInt(Math.max(0, decimals - 12))
-  try {
-    await getQuote(mint, SOL_MINT, raw)
-    return 'found'
-  } catch (e) {
-    const msg = (e as Error).message.toLowerCase()
-    return msg.includes('route') || msg.includes('not tradable') || msg.includes('not_tradable') ? 'none' : null
-  }
 }

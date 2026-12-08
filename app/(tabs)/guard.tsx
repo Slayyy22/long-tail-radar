@@ -7,7 +7,17 @@ import { Attribution } from '@/components/attribution'
 import { ScreenHeader, SectionLabel, StatusLights, TAB_BAR_SPACE } from '@/components/ui'
 import { colors, fonts, radius, t } from '@/constants/theme'
 import { age, usd } from '@/lib/format'
-import { GUARD_RULES, listWatches, sendTestAlert, stopWatch, type GuardAlert, type Watch } from '@/lib/guard-api'
+import {
+  GUARD_RULES,
+  listWatches,
+  sendTestAlert,
+  startWatch,
+  stopWatch,
+  type GuardAlert,
+  type Watch,
+} from '@/lib/guard-api'
+import { fetchHoldings, type Holding } from '@/lib/holdings'
+import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { watchLights } from '@/lib/incident'
 import { getPushToken, getPushTokenIfAllowed } from '@/lib/push'
 
@@ -35,11 +45,26 @@ export default function GuardScreen() {
     mutationFn: (id: string) => stopWatch(id, token.data!),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['watches'] }),
   })
+  const { account } = useSeekerWallet()
+  const holdings = useQuery({
+    queryKey: ['holdings', account?.address],
+    queryFn: () => fetchHoldings(String(account!.address)),
+    enabled: !!account && !!token.data,
+    staleTime: 120_000,
+  })
+  const guardMint = useMutation({
+    mutationFn: async (list: Holding[]) => {
+      for (const h of list) await startWatch(token.data!, h.mint, h.symbol, account?.address)
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['watches'] }),
+  })
   const now = Math.floor(data.dataUpdatedAt / 1000)
   const watches = data.data?.watches ?? []
   const alerts = data.data?.alerts ?? []
   const lastCheck = Math.max(0, ...watches.map((w) => w.lastCheck ?? 0))
   const unread = alerts.filter((a) => now - a.ts < 86400).length
+  const watched = new Set(watches.map((w) => w.mint))
+  const unguarded = (holdings.data ?? []).filter((h) => !watched.has(h.mint)).slice(0, 8)
 
   const header = (
     <View>
@@ -139,6 +164,57 @@ export default function GuardScreen() {
       ) : null}
       {test.data && !test.data.ok ? (
         <Text style={{ color: colors.dangerText, marginTop: 8 }}>Push failed: {test.data.error}</Text>
+      ) : null}
+
+      {unguarded.length ? (
+        <>
+          <SectionLabel right="not guarded yet">IN YOUR WALLET</SectionLabel>
+          <View style={[t.card, { gap: 10 }]}>
+            {unguarded.map((h) => {
+              const busy = guardMint.isPending && guardMint.variables?.some((x) => x.mint === h.mint)
+              return (
+                <View key={h.mint} style={[t.row, { gap: 10 }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={t.h2}>{h.symbol}</Text>
+                    <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>worth about {usd(h.valueUsd)}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => guardMint.mutate([h])}
+                    disabled={guardMint.isPending}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Guard ${h.symbol}`}
+                    style={{
+                      height: 34,
+                      paddingHorizontal: 14,
+                      borderRadius: 10,
+                      backgroundColor: colors.accentSoft,
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {busy ? (
+                      <ActivityIndicator size="small" color={colors.accent} />
+                    ) : (
+                      <Text style={{ color: colors.accent, fontFamily: fonts.monoBold, fontSize: 12 }}>GUARD</Text>
+                    )}
+                  </Pressable>
+                </View>
+              )
+            })}
+            {unguarded.length > 1 ? (
+              <Pressable
+                onPress={() => guardMint.mutate(unguarded)}
+                disabled={guardMint.isPending}
+                accessibilityRole="button"
+                style={[t.buttonGhost, { paddingVertical: 10, marginTop: 2 }]}
+              >
+                <Text style={[t.buttonGhostText, { fontSize: 13 }]}>Guard all {unguarded.length}</Text>
+              </Pressable>
+            ) : null}
+            {guardMint.error ? (
+              <Text style={{ color: colors.dangerText, fontSize: 12 }}>{(guardMint.error as Error).message}</Text>
+            ) : null}
+          </View>
+        </>
       ) : null}
 
       <SectionLabel right="creator · LP · flow">WATCHLIST</SectionLabel>

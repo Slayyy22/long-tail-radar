@@ -39,6 +39,10 @@ const CONCERN: Record<string, Explain> = {
     title: 'No way back to SOL',
     text: 'We could not find any way to swap this token back to SOL.',
   }),
+  roundTrip: (s) => ({
+    title: `Getting in and out costs ${s.value.replace('−', '')}`,
+    text: `If you bought and sold right away, you would lose ${s.value.replace('−', '')} to price impact and fees, even if the price did not move.`,
+  }),
   sells: (s) => ({
     title: 'Hardly anyone is selling',
     text: `Only ${s.value} recent trades were sales. Tokens that block selling look exactly like this.`,
@@ -88,6 +92,18 @@ const CONCERN: Record<string, Explain> = {
     title: 'Busy, but from few wallets',
     text: 'A handful of wallets make most of the trades. The activity may look much bigger than real interest.',
   }),
+  early: (s) => ({
+    title: 'The first buyers are cashing out',
+    text: `${s.value} of the wallets that bought in the very first minute. Early buyers selling into later buyers is a common pattern on new tokens.`,
+  }),
+  holderPnl: (s) => ({
+    title: 'Big holders are sitting on big gains',
+    text: `${s.value.replace(' up 100%+', '')} of the biggest holders have more than doubled their money on paper. That is a lot of tokens that could be sold for profit.`,
+  }),
+  fdvLp: (s) => ({
+    title: 'The price rests on little money',
+    text: `The token is valued at ${s.value} the money sitting in its trading pools, so even modest selling can move the price a lot.`,
+  }),
   flow: () => ({
     title: 'More money leaving than arriving',
     text: 'In recent trades, people sold clearly more than they bought.',
@@ -104,12 +120,16 @@ const GOOD: Record<string, (s: Signal) => string> = {
   freeze: () => 'Wallets can’t be frozen',
   honeypot: () => 'Not flagged as a trap',
   sellRoute: () => 'Can be swapped back to SOL',
+  roundTrip: (s) => `Getting in and out costs only ${s.value.replace('−', '')}`,
   extensions: () => 'No hidden fees or special controls',
   liquidity: (s) => `${s.value} in the trading pool`,
   age: (s) => `Trading for ${s.value}`,
   top10: () => 'Ownership is spread out',
   creator: () => 'The creator holds little',
   flow: () => 'Buying and selling look balanced',
+  fdvLp: () => 'Plenty of pool money for its valuation',
+  holderPnl: () => 'Few big holders are sitting on large gains',
+  launchpad: () => 'Graduated from its launchpad to an open pool',
   gt: (s) => `CoinGecko score ${s.value}`,
 }
 

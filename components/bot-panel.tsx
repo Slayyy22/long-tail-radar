@@ -2,6 +2,7 @@ import { Text, View } from 'react-native'
 import { RiskCell, SectionLabel, Tag } from '@/components/ui'
 import { colors, fonts, statusColor, t } from '@/constants/theme'
 import { BOT_THRESHOLDS, type BotActivity } from '@/lib/bot-activity'
+import type { EarlyResult } from '@/lib/early'
 import { age, shortAddress, usd } from '@/lib/format'
 import type { Status } from '@/lib/scan'
 
@@ -9,8 +10,16 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
 const level = (v: number, th: { caution: number; danger: number }): Status =>
   v >= th.danger ? 'danger' : v >= th.caution ? 'caution' : 'ok'
 
-/** The "Bot activity" tab of the token screen: who is trading, how often and in what sizes. */
-export function BotPanel({ a, loading }: { a: BotActivity | null; loading: boolean }) {
+/** The "Trading" tab of the token screen: who is trading, how often and in what sizes. */
+export function BotPanel({
+  a,
+  loading,
+  early,
+}: {
+  a: BotActivity | null
+  loading: boolean
+  early: EarlyResult | null
+}) {
   if (!a) {
     return (
       <Text style={[t.dim, { marginTop: 20 }]}>
@@ -90,6 +99,22 @@ export function BotPanel({ a, loading }: { a: BotActivity | null; loading: boole
         </View>
       </View>
 
+      {a.topSeller ? (
+        <View style={[t.card, { marginTop: 8, gap: 4 }]}>
+          <View style={[t.row, { justifyContent: 'space-between' }]}>
+            <Text style={[t.mono, { fontSize: 10, color: colors.textFaint }]}>BIGGEST SELLER</Text>
+            {a.topSeller.isCreator ? <Tag kind="critical" label="CREATOR" /> : null}
+          </View>
+          <Text style={[t.body]}>
+            <Text style={[t.monoBold, { color: a.topSeller.share >= 0.4 ? colors.caution : colors.text }]}>
+              {pct(a.topSeller.share)}
+            </Text>{' '}
+            of all selling ({usd(a.topSeller.usd)}) came from one wallet,{' '}
+            <Text style={t.mono}>{shortAddress(a.topSeller.wallet)}</Text>
+          </Text>
+        </View>
+      ) : null}
+
       <View style={[t.card, { marginTop: 8, gap: 8 }]}>
         <View style={[t.row, { justifyContent: 'space-between' }]}>
           <Text style={[t.mono, { fontSize: 11, color: colors.accent }]}>bought {usd(a.boughtUsd)}</Text>
@@ -101,6 +126,32 @@ export function BotPanel({ a, loading }: { a: BotActivity | null; loading: boole
         <Text style={[t.mono, { fontSize: 10, color: colors.textFaint }]}>
           {a.roundTripWallets} of {a.wallets} wallets both bought and sold
         </Text>
+      </View>
+
+      <SectionLabel right="first minute of this pool">EARLY BUYERS</SectionLabel>
+      <View style={[t.card, { gap: 8 }]}>
+        {!early ? (
+          <Text style={t.dim}>Loading…</Text>
+        ) : !early.available ? (
+          <Text style={[t.dim, { fontSize: 12 }]}>{early.reason}</Text>
+        ) : (
+          <>
+            <Text style={t.body}>
+              <Text style={t.monoBold}>{early.wallets}</Text> wallets bought in the first minute ({usd(early.boughtUsd)}
+              ).
+              {early.creatorAmong ? ' The creator wallet is one of them.' : ''}
+            </Text>
+            <View style={[t.row, { gap: 8 }]}>
+              <RiskCell
+                label="Sold out"
+                value={String(early.exited)}
+                status={early.exited * 2 >= early.wallets && early.wallets >= 5 ? 'caution' : 'ok'}
+              />
+              <RiskCell label="Sold some" value={String(early.partly)} status="ok" />
+              <RiskCell label="No sells" value={String(early.holding)} status="ok" />
+            </View>
+          </>
+        )}
       </View>
 
       <SectionLabel right="by trade count">BUSIEST WALLETS</SectionLabel>

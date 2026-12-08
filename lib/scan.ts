@@ -1,9 +1,11 @@
 // The scan: CoinGecko facts turned into a short list of signals, each with its number and source.
 // Rules: describe what the data shows; never say buy, sell or wait; unknown stays unknown.
 
-import type { RadarPool, TokenInfo, TokenPool, Trade } from '@/lib/coingecko'
+import type { RadarPool, TokenInfo, TokenMarket, TokenPool, Trade } from '@/lib/coingecko'
 import type { HolderView } from '@/lib/holders'
 import type { MintAccount } from '@/lib/mint-account'
+import { EXIT_THRESHOLDS, ROUND_TRIP_SOL, type ExitCheck } from '@/lib/exit'
+import type { EarlyResult } from '@/lib/early'
 import { age, usd } from '@/lib/format'
 
 export type Status = 'ok' | 'caution' | 'danger' | 'unknown'
@@ -38,6 +40,7 @@ export const THRESHOLDS = {
   washMinTrades: 50, // judge the trading pattern only with at least this many trades
   washWalletShare: 0.2, // fewer distinct wallets than 20% of trades
   washMatched: 0.03, // bought and sold within 3% of each other
+  fdvToLiquidity: { caution: 30, danger: 100 }, // fully diluted value per dollar of pool liquidity
 }
 
 const SRC_INFO = 'CoinGecko token info'
@@ -45,6 +48,8 @@ const SRC_POOLS = 'CoinGecko pools'
 const SRC_TRADES = 'CoinGecko trades'
 const SRC_JUPITER = 'Jupiter quote'
 const SRC_MINT = 'Solana mint account'
+const SRC_MARKET = 'CoinGecko token data'
+const SRC_HOLDERS = 'CoinGecko top holders'
 
 /** Token-2022 extensions that can trap holders, one signal each; a single all-clear when there are none. */
 export function token2022(m: MintAccount): Signal[] {
@@ -129,6 +134,12 @@ export interface ScanInput {
   holders?: HolderView | null
   /** The mint account read from Solana (authorities, Token-2022 extensions); null while unknown. */
   mintAccount?: MintAccount | null
+  /** Exit check from Jupiter quotes (round trip, sell sizes); null while unknown. */
+  exit?: ExitCheck | null
+  /** Token market data (FDV, total reserve, launchpad progress); null while unknown. */
+  market?: TokenMarket | null
+  /** First-minute buyers of the main pool and what they did since; null while unknown. */
+  early?: EarlyResult | null
 }
 
 export function buildScan({
@@ -139,6 +150,9 @@ export function buildScan({
   sellRoute = null,
   holders = null,
   mintAccount = null,
+  exit = null,
+  market = null,
+  early = null,
 }: ScanInput): Scan {
   const s: Signal[] = []
   const add = (x: Signal) => s.push(x)
@@ -190,6 +204,20 @@ export function buildScan({
   })
   if (mintAccount) token2022(mintAccount).forEach(add)
 
+  sellRoute = sellRoute ?? exit?.route ?? null
+  if (exit?.roundTripPct != null) {
+    const p = exit.roundTripPct
+    const lost = Math.max(0, -p)
+    add({
+      key: 'roundTrip',
+      label: 'Round trip',
+      source: SRC_JUPITER,
+      status: p <= EXIT_THRESHOLDS.danger ? 'danger' : p <= EXIT_THRESHOLDS.caution ? 'caution' : 'ok',
+      value: `−${lost.toFixed(1)}%`,
+      detail: `Buying with ${ROUND_TRIP_SOL} SOL and selling straight back returns ${exit.roundTripSolBack?.toFixed(4)} SOL: ${lost.toFixed(1)}% lost to price impact and fees, before the price moves.`,
+    })
+  }
+
   if (sellRoute)
     add({
       key: 'sellRoute',
@@ -228,6 +256,21 @@ export function buildScan({
             : ''),
   })
 
+  // How much the biggest real holders are up: large paper profits are tokens that can be sold into the market.
+  if (holders?.pnl) {
+    const p = holders.pnl
+    add({
+      key: 'holderPnl',
+      label: 'Top holders in profit',
+      source: SRC_HOLDERS,
+      status: p.upBig >= Math.ceil(p.known / 2) ? 'caution' : 'ok',
+      value: `${p.upBig} of ${p.known} up 100%+`,
+      detail:
+        `${p.upBig} of the ${p.known} biggest wallets are up more than 100% on paper, holding ${p.upBigSupplyPct.toFixed(1)}% of supply; ${p.inLoss} are at a loss.` +
+        (p.haveSold ? ` ${p.haveSold} have sold some already.` : ''),
+    })
+  }
+
   // Creator wallet.
   if (info?.developer) {
     const pctDev = info.developerPct
@@ -254,6 +297,7 @@ export function buildScan({
   // Liquidity and pool age (most liquid pool).
   const top = pools[0]
   const liq = top?.liquidityUsd ?? null
+  const others = pools.slice(1).reduce((x, p) => x + (p.liquidityUsd ?? 0), 0)
   add({
     key: 'liquidity',
     label: 'Liquidity',
@@ -270,8 +314,40 @@ export function buildScan({
     detail:
       liq == null
         ? 'No pool found.'
-        : `${usd(liq)} in the most liquid pool${top?.dex ? ` (${top.dex})` : ''}${pools.length > 1 ? `, ${pools.length} pools in total` : ''}.${liq < THRESHOLDS.liquidity.caution ? ' Thin liquidity makes exits expensive.' : ''}`,
+        : `${usd(liq)} in the most liquid pool${top?.dex ? ` (${top.dex})` : ''}${others > 0 ? `; ${usd(others)} more across ${pools.length - 1} other pool${pools.length > 2 ? 's' : ''}` : ''}.${liq < THRESHOLDS.liquidity.caution ? ' Thin liquidity makes exits expensive.' : ''}`,
   })
+  // Value resting on the pools: FDV against all liquidity.
+  const totalLiq = market?.reserveUsd ?? (liq != null ? liq + others : null)
+  if (market?.fdvUsd != null && totalLiq != null && totalLiq > 0) {
+    const r = market.fdvUsd / totalLiq
+    add({
+      key: 'fdvLp',
+      label: 'FDV to liquidity',
+      source: SRC_MARKET,
+      status:
+        r >= THRESHOLDS.fdvToLiquidity.danger ? 'danger' : r >= THRESHOLDS.fdvToLiquidity.caution ? 'caution' : 'ok',
+      value: `${r >= 10 ? Math.round(r) : r.toFixed(1)}×`,
+      detail: `Fully diluted value ${usd(market.fdvUsd)} against ${usd(totalLiq)} in pools. The higher this is, the more a sale moves the price.`,
+    })
+  }
+  if (market?.launchpad) {
+    const lp = market.launchpad
+    add({
+      key: 'launchpad',
+      label: 'Launchpad',
+      source: SRC_MARKET,
+      status: lp.completed ? 'ok' : 'unknown',
+      value: lp.completed
+        ? 'Graduated'
+        : lp.progressPct != null
+          ? `${Math.round(lp.progressPct)}% to graduation`
+          : 'On curve',
+      detail: lp.completed
+        ? 'It left its launchpad bonding curve and now trades in an open DEX pool.'
+        : 'Still trading on its launchpad bonding curve; the price follows the curve until it graduates to a DEX pool.',
+    })
+  }
+
   const created = top?.createdAt ?? null
   if (created != null) {
     const a = now - created
@@ -364,6 +440,18 @@ export function buildScan({
           source: SRC_TRADES,
         })
     }
+  }
+
+  if (early?.available && early.wallets >= 3) {
+    const out = early.exited / early.wallets
+    add({
+      key: 'early',
+      label: 'Early buyers',
+      source: SRC_TRADES,
+      status: early.wallets >= 5 && out >= 0.5 ? 'caution' : 'ok',
+      value: `${early.exited} of ${early.wallets} sold out`,
+      detail: `${early.wallets} wallets bought in the first ${early.windowSec / 60} minute of this pool (${usd(early.boughtUsd)}). Since then ${early.exited} sold out, ${early.partly} sold some and ${early.holding} have not sold.${early.creatorAmong ? ' The creator wallet is one of them.' : ''}`,
+    })
   }
 
   const count = (st: Status) => s.filter((x) => x.status === st).length
