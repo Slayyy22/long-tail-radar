@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
-import { Bell, ShieldCheck, X } from 'lucide-react-native'
+import { Bell, X } from 'lucide-react-native'
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Attribution } from '@/components/attribution'
+import { LastCheckClock, PulseShield } from '@/components/nightwatch'
 import { ScreenHeader, SectionLabel, StatusLights, TAB_BAR_SPACE } from '@/components/ui'
 import { colors, fonts, radius, t } from '@/constants/theme'
 import { age, usd } from '@/lib/format'
@@ -70,72 +71,43 @@ export default function GuardScreen() {
     <View>
       <ScreenHeader eyebrow="GUARD" title="Watching while you sleep" />
 
-      <View style={[t.row, { gap: 20, paddingTop: 18 }]}>
-        <View style={{ width: 120, height: 120, alignItems: 'center', justifyContent: 'center' }}>
-          <View
-            style={{
-              position: 'absolute',
-              width: 120,
-              height: 120,
-              borderRadius: 60,
-              borderWidth: 1,
-              borderColor: 'rgba(126,224,168,0.15)',
-            }}
-          />
-          <View
-            style={{
-              position: 'absolute',
-              width: 96,
-              height: 96,
-              borderRadius: 48,
-              borderWidth: 1,
-              borderColor: 'rgba(126,224,168,0.3)',
-            }}
-          />
-          <View
-            style={{
-              width: 72,
-              height: 72,
-              borderRadius: 36,
-              backgroundColor: token.data ? '#123026' : colors.card,
-              borderWidth: 1,
-              borderColor: token.data ? colors.accent : colors.cardBorder,
-              alignItems: 'center',
-              justifyContent: 'center',
-              shadowColor: colors.accent,
-              shadowOpacity: token.data ? 0.6 : 0,
-              shadowRadius: 18,
-              elevation: token.data ? 8 : 0,
-            }}
-          >
-            <ShieldCheck size={34} color={token.data ? colors.accent : colors.textFaint} strokeWidth={1.6} />
-          </View>
-        </View>
-        <View style={{ flex: 1, gap: 8 }}>
-          <View style={[t.row, { gap: 8, alignItems: 'baseline' }]}>
-            <Text style={[t.monoBold, { fontSize: 40, lineHeight: 44 }]}>{watches.length}</Text>
-            <Text style={[t.dim, { fontSize: 14 }]}>token{watches.length === 1 ? '' : 's'} watched</Text>
-          </View>
-          <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>
-            {lastCheck ? `last check ${age(Math.max(60, now - lastCheck))} ago` : 'checks every minute'}
+      <View style={{ paddingTop: 12, gap: 10 }}>
+        <PulseShield count={watches.length} on={!!token.data} />
+        {lastCheck ? (
+          <LastCheckClock lastCheck={lastCheck} />
+        ) : (
+          <Text style={[t.mono, { fontSize: 12, color: colors.textDim, textAlign: 'center' }]}>
+            Checks every minute
           </Text>
-          {unread ? (
-            <View
-              style={{
-                alignSelf: 'flex-start',
-                backgroundColor: colors.dangerSoft,
-                borderRadius: 6,
-                paddingHorizontal: 8,
-                paddingVertical: 4,
-              }}
-            >
-              <Text style={{ color: colors.dangerText, fontFamily: fonts.monoBold, fontSize: 10 }}>
-                {unread} ALERT{unread > 1 ? 'S' : ''} TODAY
-              </Text>
-            </View>
-          ) : null}
-        </View>
+        )}
       </View>
+
+      {unread && alerts[0] ? (
+        <Pressable
+          onPress={() => openIncident(alerts[0])}
+          accessibilityRole="button"
+          accessibilityLabel={`${unread} alerts today, open the latest`}
+          style={[
+            t.row,
+            {
+              marginTop: 16,
+              minHeight: 52,
+              paddingHorizontal: 16,
+              borderRadius: 16,
+              backgroundColor: colors.dangerSoft,
+              borderWidth: 1,
+              borderColor: colors.dangerBorder,
+              gap: 10,
+            },
+          ]}
+        >
+          <Bell size={18} color={colors.danger} strokeWidth={2} />
+          <Text style={{ flex: 1, color: colors.dangerText, fontFamily: fonts.monoBold, fontSize: 13 }}>
+            {unread} ALERT{unread > 1 ? 'S' : ''} TODAY
+          </Text>
+          <Text style={{ color: colors.dangerText, fontFamily: fonts.monoBold, fontSize: 16 }}>›</Text>
+        </Pressable>
+      ) : null}
 
       {!token.data ? (
         <Pressable

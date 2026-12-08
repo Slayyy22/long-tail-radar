@@ -2,6 +2,9 @@ import { useEffect, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import Animated, {
   Easing,
+  Extrapolation,
+  interpolate,
+  withDelay,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -50,11 +53,32 @@ export function RadarScope({
 
   const reduceMotion = useReducedMotion()
   const spin = useSharedValue(0)
+  // Opening, 700 ms: the centre lights up (0–200), a ring sweeps outwards and fades (200–500),
+  // the contacts fade in (500–700), then the sweep starts turning.
+  const boot = useSharedValue(reduceMotion ? 1 : 0)
   useEffect(() => {
-    if (reduceMotion) return
-    spin.value = withRepeat(withTiming(360, { duration: 5000, easing: Easing.linear }), -1, false)
-  }, [reduceMotion, spin])
-  const sweepStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value}deg` }] }))
+    if (reduceMotion) {
+      boot.value = 1
+      return
+    }
+    boot.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) })
+    spin.value = withDelay(500, withRepeat(withTiming(360, { duration: 5000, easing: Easing.linear }), -1, false))
+  }, [reduceMotion, spin, boot])
+  const sweepStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(boot.value, [0.7, 1], [0, 1], Extrapolation.CLAMP),
+    transform: [{ rotate: `${spin.value}deg` }],
+  }))
+  const coreStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(boot.value, [0, 0.29], [0.4, 1], Extrapolation.CLAMP),
+    transform: [{ scale: interpolate(boot.value, [0, 0.29, 0.5], [0.6, 1.25, 1], Extrapolation.CLAMP) }],
+  }))
+  const waveStyle = useAnimatedStyle(() => {
+    const k = interpolate(boot.value, [0.29, 0.71], [0, 1], Extrapolation.CLAMP)
+    return {
+      opacity: boot.value < 0.29 || boot.value >= 0.99 ? 0 : 0.5 * (1 - k),
+      transform: [{ scale: 0.1 + 0.9 * k }],
+    }
+  })
 
   const wedge = (deg: number) => {
     const a = (-deg * Math.PI) / 180
@@ -110,7 +134,7 @@ export function RadarScope({
             position: 'absolute',
             left: c + 5,
             top: c - radiusFor(ring.ageSec, INNER + 8, outer) + 2,
-            color: '#4f6b64',
+            color: colors.textFaint,
             fontFamily: fonts.mono,
             fontSize: 9,
           }}
@@ -119,23 +143,43 @@ export function RadarScope({
         </Text>
       ))}
 
-      <View
-        style={{
-          position: 'absolute',
-          left: c - INNER / 2 - 4,
-          top: c - INNER / 2 - 4,
-          width: INNER + 8,
-          height: INNER + 8,
-          borderRadius: INNER,
-          borderWidth: 1,
-          borderColor: colors.accent,
-          backgroundColor: colors.bg,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          {
+            position: 'absolute',
+            left: c - outer,
+            top: c - outer,
+            width: outer * 2,
+            height: outer * 2,
+            borderRadius: outer,
+            borderWidth: 2,
+            borderColor: colors.accent,
+          },
+          waveStyle,
+        ]}
+      />
+
+      <Animated.View
+        style={[
+          {
+            position: 'absolute',
+            left: c - INNER / 2 - 4,
+            top: c - INNER / 2 - 4,
+            width: INNER + 8,
+            height: INNER + 8,
+            borderRadius: INNER,
+            borderWidth: 1,
+            borderColor: colors.accent,
+            backgroundColor: colors.bg,
+            alignItems: 'center',
+            justifyContent: 'center',
+          },
+          coreStyle,
+        ]}
       >
         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent }} />
-      </View>
+      </Animated.View>
 
       {blips.map((b) => {
         // No quick flag is not the same as safe: those dots are a cool blue, never green.
@@ -165,6 +209,7 @@ export function RadarScope({
               selected={isSel}
               angleDeg={(Math.atan2(b.y, b.x) * 180) / Math.PI}
               spin={reduceMotion ? null : spin}
+              boot={boot}
             />
             {showLabel ? (
               <Text
@@ -195,21 +240,24 @@ function BlipDot({
   selected,
   angleDeg,
   spin,
+  boot,
 }: {
   size: number
   color: string
   selected: boolean
   angleDeg: number
   spin: SharedValue<number> | null
+  boot: SharedValue<number>
 }) {
   const style = useAnimatedStyle(() => {
-    if (!spin) return { opacity: selected ? 1 : 0.85, transform: [{ scale: 1 }] }
+    const appear = interpolate(boot.value, [0.71, 1], [0, 1], Extrapolation.CLAMP)
+    if (!spin) return { opacity: (selected ? 1 : 0.85) * appear, transform: [{ scale: 1 }] }
     // Degrees since the sweep's leading edge passed this dot (0…360).
     const since = (((spin.value - angleDeg) % 360) + 360) % 360
     const glow = since < 140 ? 1 - since / 140 : 0
     return {
-      opacity: selected ? 1 : 0.45 + 0.55 * glow,
-      transform: [{ scale: 1 + 0.3 * glow * glow }],
+      opacity: (selected ? 1 : 0.45 + 0.55 * glow) * appear,
+      transform: [{ scale: (0.6 + 0.4 * appear) * (1 + 0.3 * glow * glow) }],
     }
   })
   return (

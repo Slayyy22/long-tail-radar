@@ -22,6 +22,8 @@ import { MiniCandles } from '@/components/mini-candles'
 import { BotPanel } from '@/components/bot-panel'
 import { SummaryPanel } from '@/components/summary-panel'
 import { buildSummary } from '@/lib/summary'
+import { mainFinding } from '@/lib/main-finding'
+import { MainFindingPanel } from '@/components/main-finding-panel'
 import { EXPLAIN } from '@/lib/explain'
 import { botActivity } from '@/lib/bot-activity'
 import { earlyBuyers } from '@/lib/early'
@@ -170,6 +172,13 @@ function TokenCase({ mint }: { mint: string }) {
   const [tab, setTab] = useState<'summary' | 'preflight' | 'bots'>('preflight')
   const summary = buildSummary(scan, bots)
   const [explain, setExplain] = useState<string | null>(null)
+  const [showClear, setShowClear] = useState(false)
+  const shown = scan.signals.filter((x) => x.key !== 'wash')
+  const evidence = {
+    concerns: shown.filter((x) => x.status === 'danger' || x.status === 'caution'),
+    rest: shown.filter((x) => x.status !== 'danger' && x.status !== 'caution'),
+    clear: shown.filter((x) => x.status === 'ok').length,
+  }
   const cells = preflightCells(scan.signals)
   const symbol = info.data?.symbol || top?.name?.split(' / ')[0] || shortAddress(mint)
   const flags = scan.danger + scan.caution
@@ -187,6 +196,7 @@ function TokenCase({ mint }: { mint: string }) {
   ]
   const stepsDone = steps.filter(Boolean).length
   const scanDone = stepsDone === steps.length
+  const finding = scanDone ? mainFinding(scan) : null
 
   // One haptic as the scan lands: a warning pattern if anything is red, a light tick otherwise.
   const buzzed = useRef(false)
@@ -324,7 +334,8 @@ function TokenCase({ mint }: { mint: string }) {
           <Text style={[t.dim, { marginTop: 24 }]}>Could not load this token: {(pools.error as Error).message}</Text>
         ) : (
           <>
-            {warning ? (
+            {finding ? <MainFindingPanel key={`${finding.big}|${finding.text}`} f={finding} /> : null}
+            {warning && !finding ? (
               <View
                 accessibilityRole="alert"
                 style={{
@@ -464,20 +475,61 @@ function TokenCase({ mint }: { mint: string }) {
                 <SectionLabel right="if you sell now">EXIT CHECK</SectionLabel>
                 <ExitCard e={exit.data ?? null} loading={exit.isLoading} />
 
-                <SectionLabel right={`${scan.signals.filter((x) => x.key !== 'wash').length} checks`}>EVIDENCE</SectionLabel>
+                <SectionLabel right={`${scan.signals.filter((x) => x.key !== 'wash').length} checks`}>
+                  EVIDENCE
+                </SectionLabel>
                 <View style={{ gap: 8 }}>
-                  {scan.signals
-                    .filter((s) => s.key !== 'wash')
-                    .map((s) => (
-                      <EvidenceCard
-                        key={s.key}
-                        title={`${s.label} · ${s.value}`}
-                        detail={s.detail}
-                        source={s.source}
-                        tag={evidenceTag(s)}
-                        accent={s.status}
-                      />
-                    ))}
+                  {evidence.concerns.map((s) => (
+                    <EvidenceCard
+                      key={s.key}
+                      title={`${s.label} · ${s.value}`}
+                      detail={s.detail}
+                      source={s.source}
+                      tag={evidenceTag(s)}
+                      accent={s.status}
+                    />
+                  ))}
+                  {evidence.rest.length ? (
+                    <Pressable
+                      onPress={() => setShowClear(!showClear)}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: showClear }}
+                      style={[
+                        t.row,
+                        {
+                          minHeight: 48,
+                          paddingHorizontal: 14,
+                          borderRadius: 14,
+                          borderWidth: 1,
+                          borderColor: '#24405a',
+                          backgroundColor: colors.blueSoft,
+                          justifyContent: 'space-between',
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: colors.blue, fontFamily: fonts.medium, fontSize: 14 }}>
+                        {evidence.clear} check{evidence.clear === 1 ? '' : 's'} clear
+                        {evidence.rest.length > evidence.clear
+                          ? ` · ${evidence.rest.length - evidence.clear} other`
+                          : ''}
+                      </Text>
+                      <Text style={{ color: colors.blue, fontFamily: fonts.monoBold, fontSize: 14 }}>
+                        {showClear ? '▴' : '▾'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {showClear
+                    ? evidence.rest.map((s) => (
+                        <EvidenceCard
+                          key={s.key}
+                          title={`${s.label} · ${s.value}`}
+                          detail={s.detail}
+                          source={s.source}
+                          tag={evidenceTag(s)}
+                          accent={s.status}
+                        />
+                      ))
+                    : null}
                 </View>
               </>
             )}

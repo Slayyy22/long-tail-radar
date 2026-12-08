@@ -1,4 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
+import * as Haptics from 'expo-haptics'
+import { useEffect, useRef } from 'react'
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeInDown,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated'
 import { router, useLocalSearchParams } from 'expo-router'
 import { ChevronLeft, ExternalLink, ShieldAlert } from 'lucide-react-native'
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native'
@@ -47,11 +59,22 @@ export default function IncidentScreen() {
     ? buildIncident({ watch, alert, trades: trades.data ?? [], liquidityNow: pools.data?.[0]?.liquidityUsd ?? null })
     : null
   const loading = token.isLoading || data.isLoading
+  const reduceMotion = useReducedMotion()
+  // One warning buzz when the incident is on screen.
+  const buzzed = useRef(false)
+  useEffect(() => {
+    if (!incident || buzzed.current) return
+    buzzed.current = true
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
+  }, [incident])
 
   return (
     <SafeAreaView style={t.screen} edges={['top']}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 22, backgroundColor: '#1d0d10', gap: 14 }}>
+        <Animated.View
+          entering={reduceMotion ? undefined : FadeIn.duration(350)}
+          style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 22, backgroundColor: '#1d0d10', gap: 14 }}
+        >
           <View style={[t.row, { justifyContent: 'space-between' }]}>
             <Pressable
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/guard'))}
@@ -96,7 +119,7 @@ export default function IncidentScreen() {
               ) : null}
             </View>
           </View>
-        </View>
+        </Animated.View>
 
         {loading ? (
           <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} />
@@ -113,7 +136,11 @@ export default function IncidentScreen() {
               const last = i === incident.steps.length - 1
               const color = s.status === 'unknown' ? colors.cardBorder : statusColor[s.status]
               return (
-                <View key={i} style={{ flexDirection: 'row', gap: 12 }}>
+                <Animated.View
+                  key={i}
+                  entering={reduceMotion ? undefined : FadeInDown.delay(350 + i * 180).duration(260)}
+                  style={{ flexDirection: 'row', gap: 12 }}
+                >
                   <View style={{ width: 14, alignItems: 'center' }}>
                     <View style={{ width: 12, height: 12, borderRadius: 6, marginTop: 4, backgroundColor: color }} />
                     {last ? null : (
@@ -169,7 +196,7 @@ export default function IncidentScreen() {
                       </View>
                     ) : null}
                   </View>
-                </View>
+                </Animated.View>
               )
             })}
 
@@ -231,6 +258,15 @@ export default function IncidentScreen() {
 
 function LiquidityBar({ l }: { l: { start: number; now: number; changePct: number } }) {
   const ratio = Math.max(0, Math.min(1.2, l.now / l.start)) / 1.2
+  // The bar starts at the Guard-start level and slides to where liquidity is now.
+  const reduceMotion = useReducedMotion()
+  const w = useSharedValue(reduceMotion ? ratio : 1 / 1.2)
+  useEffect(() => {
+    w.value = reduceMotion
+      ? ratio
+      : withDelay(900, withTiming(ratio, { duration: 900, easing: Easing.out(Easing.cubic) }))
+  }, [w, ratio, reduceMotion])
+  const barStyle = useAnimatedStyle(() => ({ width: `${w.value * 100}%` }))
   const alertAt = (1 - LIQUIDITY_ALERT_DROP) / 1.2
   const down = l.changePct < 0
   return (
@@ -243,14 +279,16 @@ function LiquidityBar({ l }: { l: { start: number; now: number; changePct: numbe
         </Text>
       </View>
       <View style={{ height: 10, borderRadius: 5, backgroundColor: colors.cardBorder }}>
-        <View
-          style={{
-            width: `${ratio * 100}%`,
-            height: 10,
-            borderRadius: 5,
-            backgroundColor:
-              l.changePct <= -LIQUIDITY_ALERT_DROP * 100 ? colors.danger : down ? colors.caution : colors.accent,
-          }}
+        <Animated.View
+          style={[
+            {
+              height: 10,
+              borderRadius: 5,
+              backgroundColor:
+                l.changePct <= -LIQUIDITY_ALERT_DROP * 100 ? colors.danger : down ? colors.caution : colors.accent,
+            },
+            barStyle,
+          ]}
         />
         <View
           style={{
