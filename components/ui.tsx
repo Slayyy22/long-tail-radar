@@ -4,7 +4,7 @@ import type { Status } from '@/lib/scan'
 import { colors, fonts, radius, statusColor, statusSurface, t } from '@/constants/theme'
 
 /** Space to leave under scrolling content so the floating tab bar never covers it. */
-export const TAB_BAR_SPACE = 100
+export const TAB_BAR_SPACE = 110
 
 /** Eyebrow + title, with an optional element on the right (a badge, a button). */
 export function ScreenHeader({ eyebrow, title, right }: { eyebrow: string; title: string; right?: ReactNode }) {

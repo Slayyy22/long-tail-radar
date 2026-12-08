@@ -12,6 +12,11 @@ import Animated, {
 import { colors, fonts, statusSurface, t } from '@/constants/theme'
 import type { MainFinding } from '@/lib/main-finding'
 
+function seg(v: number, a: number, b: number) {
+  'worklet'
+  return interpolate(v, [a / 1100, b / 1100], [0, 1], Extrapolation.CLAMP)
+}
+
 const TONE = {
   danger: { fg: colors.danger, label: 'MAIN FINDING' },
   caution: { fg: colors.caution, label: 'MAIN FINDING' },
@@ -35,17 +40,16 @@ export function MainFindingPanel({ f }: { f: MainFinding }) {
     p.value = reduceMotion ? 1 : withTiming(1, { duration: 1100, easing: Easing.out(Easing.cubic) })
   }, [p, reduceMotion])
 
-  const range = (a: number, b: number) => {
-    'worklet'
-    return interpolate(p.value, [a / 1100, b / 1100], [0, 1], Extrapolation.CLAMP)
-  }
-  const bigStyle = useAnimatedStyle(() => ({
-    opacity: range(0, 250),
-    transform: [{ translateY: 10 * (1 - range(0, 250)) }],
-  }))
-  const barStyle = useAnimatedStyle(() => ({ width: `${(f.bar ?? 0) * range(250, 650)}%` }))
-  const textStyle = useAnimatedStyle(() => ({ opacity: range(650, 900) }))
-  const srcStyle = useAnimatedStyle(() => ({ opacity: range(900, 1100) }))
+  // Each style reads p.value itself: Reanimated subscribes a style only to shared values in its own
+  // closure, so a helper that reads p would leave the panel frozen at its first frame.
+  const bigStyle = useAnimatedStyle(() => {
+    const v = seg(p.value, 0, 250)
+    return { opacity: v, transform: [{ translateY: 10 * (1 - v) }] }
+  })
+  const bar = f.bar ?? 0
+  const barStyle = useAnimatedStyle(() => ({ width: `${bar * seg(p.value, 250, 650)}%` }))
+  const textStyle = useAnimatedStyle(() => ({ opacity: seg(p.value, 650, 900) }))
+  const srcStyle = useAnimatedStyle(() => ({ opacity: seg(p.value, 900, 1100) }))
 
   return (
     <View

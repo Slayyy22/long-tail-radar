@@ -269,4 +269,13 @@ describe('sell-side checks', () => {
     expect(get(s, 'mint')?.status).toBe('danger')
     expect(get(s, 'extensions')?.status).toBe('ok')
   })
+
+  it('caps top-10 concentration at caution for old, deep pools only', () => {
+    const old = { ...pool, liquidityUsd: 5_000_000, createdAt: NOW - 86400 * 222 }
+    const top = (pools: (typeof pool)[]) =>
+      buildScan({ info: info({ top10Pct: 82.6 }), pools, trades: [], now: NOW }).signals.find((x) => x.key === 'top10')
+    expect(top([old])?.status).toBe('caution')
+    expect(top([old])?.detail).toMatch(/treasury/)
+    expect(top([pool])?.status).toBe('danger')
+  })
 })

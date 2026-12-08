@@ -4,7 +4,7 @@ import { Bell, X } from 'lucide-react-native'
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Attribution } from '@/components/attribution'
-import { LastCheckClock, PulseShield } from '@/components/nightwatch'
+import { LastCheckClock, PulseShield, type ShieldTone } from '@/components/nightwatch'
 import { ScreenHeader, SectionLabel, StatusLights, TAB_BAR_SPACE } from '@/components/ui'
 import { colors, fonts, radius, t } from '@/constants/theme'
 import { age, usd } from '@/lib/format'
@@ -63,7 +63,17 @@ export default function GuardScreen() {
   const watches = data.data?.watches ?? []
   const alerts = data.data?.alerts ?? []
   const lastCheck = Math.max(0, ...watches.map((w) => w.lastCheck ?? 0))
-  const unread = alerts.filter((a) => now - a.ts < 86400).length
+  const today = alerts.filter((a) => now - a.ts < 86400)
+  const unread = today.length
+  const tone: ShieldTone = today.some((a) => a.kind !== 'SELL_PRESSURE') ? 'danger' : unread ? 'caution' : 'ok'
+  const bannerFg = tone === 'caution' ? colors.cautionText : colors.dangerText
+  // History: one line per token + alert type, with how many times it fired.
+  const history: { a: GuardAlert; n: number }[] = []
+  for (const a of alerts) {
+    const same = history.find((h) => h.a.watch_id === a.watch_id && h.a.kind === a.kind)
+    if (same) same.n++
+    else history.push({ a, n: 1 })
+  }
   const watched = new Set(watches.map((w) => w.mint))
   const unguarded = (holdings.data ?? []).filter((h) => !watched.has(h.mint)).slice(0, 8)
 
@@ -72,7 +82,7 @@ export default function GuardScreen() {
       <ScreenHeader eyebrow="NIGHTWATCH · ALERTS AFTER YOU BUY" title="Watching while you sleep" />
 
       <View style={{ paddingTop: 12, gap: 10 }}>
-        <PulseShield count={watches.length} on={!!token.data} />
+        <PulseShield count={watches.length} on={!!token.data} tone={tone} />
         {lastCheck ? (
           <LastCheckClock lastCheck={lastCheck} />
         ) : (
@@ -94,18 +104,18 @@ export default function GuardScreen() {
               minHeight: 52,
               paddingHorizontal: 16,
               borderRadius: 16,
-              backgroundColor: colors.dangerSoft,
+              backgroundColor: tone === 'caution' ? colors.cautionSoft : colors.dangerSoft,
               borderWidth: 1,
-              borderColor: colors.dangerBorder,
+              borderColor: tone === 'caution' ? colors.cautionBorder : colors.dangerBorder,
               gap: 10,
             },
           ]}
         >
-          <Bell size={18} color={colors.danger} strokeWidth={2} />
-          <Text style={{ flex: 1, color: colors.dangerText, fontFamily: fonts.monoBold, fontSize: 13 }}>
+          <Bell size={18} color={bannerFg} strokeWidth={2} />
+          <Text style={{ flex: 1, color: bannerFg, fontFamily: fonts.monoBold, fontSize: 13 }}>
             {unread} ALERT{unread > 1 ? 'S' : ''} TODAY
           </Text>
-          <Text style={{ color: colors.dangerText, fontFamily: fonts.monoBold, fontSize: 16 }}>›</Text>
+          <Text style={{ color: bannerFg, fontFamily: fonts.monoBold, fontSize: 16 }}>›</Text>
         </Pressable>
       ) : null}
 
@@ -119,23 +129,9 @@ export default function GuardScreen() {
           <Bell size={18} color={colors.accentInk} strokeWidth={2} />
           <Text style={t.buttonText}>{enable.isPending ? 'Asking…' : 'Turn on push alerts'}</Text>
         </Pressable>
-      ) : (
-        <Pressable
-          style={[t.buttonGhost, { marginTop: 18, paddingVertical: 11 }]}
-          onPress={() => test.mutate()}
-          disabled={test.isPending}
-          accessibilityRole="button"
-        >
-          <Text style={[t.buttonGhostText, { fontSize: 14 }]}>
-            {test.isPending ? 'Sending…' : test.data?.ok ? 'Test alert sent ✓' : 'Send a test alert'}
-          </Text>
-        </Pressable>
-      )}
+      ) : null}
       {enable.error ? (
         <Text style={{ color: colors.dangerText, marginTop: 8 }}>{(enable.error as Error).message}</Text>
-      ) : null}
-      {test.data && !test.data.ok ? (
-        <Text style={{ color: colors.dangerText, marginTop: 8 }}>Push failed: {test.data.error}</Text>
       ) : null}
 
       {unguarded.length ? (
@@ -198,33 +194,42 @@ export default function GuardScreen() {
       {alerts.length ? (
         <>
           <SectionLabel>HISTORY</SectionLabel>
-          <View style={{ gap: 6 }}>
-            {alerts.slice(0, 12).map((a, i) => {
+          <View style={{ paddingLeft: 6 }}>
+            {history.slice(0, 10).map(({ a, n }, i, list) => {
               const sym = watches.find((w) => w.id === a.watch_id)?.symbol ?? a.title.split(':')[0]
+              const fg = a.kind === 'SELL_PRESSURE' ? colors.caution : colors.danger
               return (
                 <Pressable
-                  key={`${a.watch_id}-${a.ts}-${i}`}
+                  key={`${a.watch_id}-${a.kind}`}
                   onPress={() => openIncident(a)}
                   accessibilityRole="button"
-                  style={[t.row, { justifyContent: 'space-between', paddingVertical: 8, gap: 10 }]}
+                  accessibilityLabel={`${sym} ${KIND_LABEL[a.kind]}, ${n} times, open incident`}
+                  style={[t.row, { gap: 12, minHeight: 48 }]}
                 >
-                  <Text
-                    style={[
-                      t.mono,
-                      {
-                        fontSize: 12,
+                  <View style={{ width: 10, alignSelf: 'stretch', alignItems: 'center' }}>
+                    <View style={{ flex: 1, width: 1, backgroundColor: i ? colors.cardBorder : 'transparent' }} />
+                    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: fg }} />
+                    <View
+                      style={{
                         flex: 1,
-                        color: a.kind === 'SELL_PRESSURE' ? colors.cautionText : colors.dangerText,
-                      },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {sym} · {KIND_LABEL[a.kind]}
-                    {a.kind === 'CREATOR_SOLD' && a.data.usd ? ` ${usd(Number(a.data.usd))}` : ''}
-                  </Text>
-                  <Text style={[t.mono, { fontSize: 11, color: colors.textFaint }]}>
-                    {age(Math.max(60, now - a.ts))} ago
-                  </Text>
+                        width: 1,
+                        backgroundColor: i < list.length - 1 ? colors.cardBorder : 'transparent',
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[t.mono, { fontSize: 12, color: colors.text }]} numberOfLines={1}>
+                      {sym}{' '}
+                      <Text style={{ color: a.kind === 'SELL_PRESSURE' ? colors.cautionText : colors.dangerText }}>
+                        {KIND_LABEL[a.kind]}
+                        {a.kind === 'CREATOR_SOLD' && a.data.usd ? ` ${usd(Number(a.data.usd))}` : ''}
+                      </Text>
+                    </Text>
+                    <Text style={[t.mono, { fontSize: 10, color: colors.textFaint }]}>
+                      latest {age(Math.max(60, now - a.ts))} ago{n > 1 ? ` · ${n} times` : ''}
+                    </Text>
+                  </View>
+                  <Text style={{ color: colors.textFaint, fontFamily: fonts.monoBold, fontSize: 14 }}>›</Text>
                 </Pressable>
               )
             })}
@@ -243,6 +248,21 @@ export default function GuardScreen() {
           Checked every minute on CoinGecko pools and trades · alerts describe, never advise
         </Text>
       </View>
+      {token.data ? (
+        <Pressable
+          onPress={() => test.mutate()}
+          disabled={test.isPending}
+          accessibilityRole="button"
+          style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'center', marginTop: 10 }}
+        >
+          <Text style={[t.mono, { fontSize: 11, color: colors.textDim, textDecorationLine: 'underline' }]}>
+            {test.isPending ? 'Sending…' : test.data?.ok ? 'Test alert sent ✓' : 'Send a test push'}
+          </Text>
+        </Pressable>
+      ) : null}
+      {test.data && !test.data.ok ? (
+        <Text style={{ color: colors.dangerText, textAlign: 'center' }}>Push failed: {test.data.error}</Text>
+      ) : null}
       <Attribution />
     </View>
   )

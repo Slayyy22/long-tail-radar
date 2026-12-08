@@ -15,7 +15,7 @@ import Animated, {
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg'
 import { colors, fonts, statusColor } from '@/constants/theme'
 import type { RadarPool } from '@/lib/coingecko'
-import { AGE_RINGS, layoutBlips, radiusFor } from '@/lib/radar-layout'
+import { AGE_RINGS, layoutBlips, pickLabels, radiusFor, spreadBlips } from '@/lib/radar-layout'
 
 const INNER = 18
 const LABELLED = 4 // the largest pools get a text label
@@ -39,17 +39,8 @@ export function RadarScope({
 }) {
   const c = size / 2
   const outer = c - 12
-  const blips = useMemo(() => layoutBlips(pools, now, INNER + 8, outer), [pools, now, outer])
-  const labelled = useMemo(
-    () =>
-      new Set(
-        [...pools]
-          .sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0))
-          .slice(0, LABELLED)
-          .map((p) => p.pool),
-      ),
-    [pools],
-  )
+  const blips = useMemo(() => spreadBlips(layoutBlips(pools, now, INNER + 8, outer)), [pools, now, outer])
+  const labelled = useMemo(() => pickLabels(blips, LABELLED), [blips])
 
   const reduceMotion = useReducedMotion()
   const spin = useSharedValue(0)
@@ -198,9 +189,11 @@ export function RadarScope({
               position: 'absolute',
               left: c + b.x - b.size / 2,
               top: c + b.y - b.size / 2,
-              flexDirection: 'row',
+              // Labels point towards the centre, so they never run off the scope's edge.
+              flexDirection: b.x > 0 ? 'row-reverse' : 'row',
               alignItems: 'center',
-              gap: 6,
+              gap: 5,
+              ...(b.x > 0 ? { left: undefined, right: size - (c + b.x + b.size / 2) } : null),
             }}
           >
             <BlipDot
@@ -251,15 +244,18 @@ function BlipDot({
 }) {
   const style = useAnimatedStyle(() => {
     const appear = interpolate(boot.value, [0.71, 1], [0, 1], Extrapolation.CLAMP)
-    if (!spin) return { opacity: (selected ? 1 : 0.85) * appear, transform: [{ scale: 1 }] }
+    if (!spin) return { opacity: appear, transform: [{ scale: 1 }] }
     // Degrees since the sweep's leading edge passed this dot (0…360).
     const since = (((spin.value - angleDeg) % 360) + 360) % 360
     const glow = since < 140 ? 1 - since / 140 : 0
     return {
-      opacity: (selected ? 1 : 0.45 + 0.55 * glow) * appear,
-      transform: [{ scale: (0.6 + 0.4 * appear) * (1 + 0.3 * glow * glow) }],
+      opacity: (selected ? 1 : 0.7 + 0.3 * glow) * appear,
+      transform: [{ scale: (0.6 + 0.4 * appear) * (1 + 0.15 * glow * glow) }],
     }
   })
+  // A contact: a translucent halo with a ring and a bright core, crisp on the dark scope
+  // instead of a flat disc that turns muddy when dimmed.
+  const core = Math.max(4, Math.round(size * 0.42))
   return (
     <Animated.View
       style={[
@@ -267,9 +263,11 @@ function BlipDot({
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: color,
-          borderWidth: selected ? 2 : 0,
-          borderColor: colors.text,
+          backgroundColor: color + '33',
+          borderWidth: selected ? 2 : 1.5,
+          borderColor: selected ? colors.text : color,
+          alignItems: 'center',
+          justifyContent: 'center',
           shadowColor: color,
           shadowOpacity: 0.9,
           shadowRadius: 8,
@@ -277,6 +275,8 @@ function BlipDot({
         },
         style,
       ]}
-    />
+    >
+      <View style={{ width: core, height: core, borderRadius: core / 2, backgroundColor: color }} />
+    </Animated.View>
   )
 }

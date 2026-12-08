@@ -1,4 +1,4 @@
-import { ShieldCheck } from 'lucide-react-native'
+import { Shield, ShieldAlert } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import Animated, {
@@ -12,20 +12,32 @@ import Animated, {
 } from 'react-native-reanimated'
 import { colors, fonts } from '@/constants/theme'
 
-/** One ring that grows out of the shield and fades, on a 2.2 s loop. */
-function PulseRing({ size, delay, on }: { size: number; delay: number; on: boolean }) {
+export type ShieldTone = 'ok' | 'caution' | 'danger'
+
+/**
+ * Shield colours. "ok" is mint because it means "watching is on" (an action state), never "these tokens
+ * are safe": the icon has no check mark for that reason. Alerts in the last 24 h turn it amber or red.
+ */
+const SHIELD = {
+  ok: { fg: colors.accent, bg: '#0f2a22', ring: 'rgba(126,224,168,', label: 'TOKENS WATCHED' },
+  caution: { fg: colors.caution, bg: '#2a210c', ring: 'rgba(245,185,66,', label: 'WATCHED · CHECK ALERTS' },
+  danger: { fg: colors.danger, bg: '#2c1214', ring: 'rgba(255,107,107,', label: 'WATCHED · ALERTS TODAY' },
+} as const
+
+/** One ring that grows out of the shield and fades, on a 2.4 s loop. */
+function PulseRing({ size, delay, on, color }: { size: number; delay: number; on: boolean; color: string }) {
   const reduceMotion = useReducedMotion()
   const p = useSharedValue(0)
   useEffect(() => {
     if (reduceMotion || !on) return
     p.value = withDelay(
       delay,
-      withRepeat(withTiming(1, { duration: 2200, easing: Easing.out(Easing.quad) }), -1, false),
+      withRepeat(withTiming(1, { duration: 2400, easing: Easing.out(Easing.cubic) }), -1, false),
     )
   }, [p, delay, on, reduceMotion])
   const style = useAnimatedStyle(() => ({
-    opacity: on ? 0.45 * (1 - p.value) : 0,
-    transform: [{ scale: 0.7 + 0.5 * p.value }],
+    opacity: on ? 0.75 * (1 - p.value) : 0,
+    transform: [{ scale: 1 + 0.85 * p.value }],
   }))
   return (
     <Animated.View
@@ -37,7 +49,7 @@ function PulseRing({ size, delay, on }: { size: number; delay: number; on: boole
           height: size,
           borderRadius: size / 2,
           borderWidth: 2,
-          borderColor: colors.accent,
+          borderColor: color,
         },
         style,
       ]}
@@ -45,9 +57,13 @@ function PulseRing({ size, delay, on }: { size: number; delay: number; on: boole
   )
 }
 
-/** The Guard centrepiece: a shield holding the number of watched tokens, with pulse rings while Guard is on. */
-export function PulseShield({ count, on }: { count: number; on: boolean }) {
-  const size = 200
+/** The Nightwatch centrepiece: a shield holding the number of watched tokens, pulsing while alerts are on. */
+export function PulseShield({ count, on, tone = 'ok' }: { count: number; on: boolean; tone?: ShieldTone }) {
+  const size = 230
+  const core = 128
+  const c = SHIELD[tone]
+  const fg = on ? c.fg : colors.textFaint
+  const Icon = tone === 'ok' ? Shield : ShieldAlert
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' }}>
       <View
@@ -57,50 +73,45 @@ export function PulseShield({ count, on }: { count: number; on: boolean }) {
           height: size,
           borderRadius: size / 2,
           borderWidth: 1,
-          borderColor: 'rgba(126,224,168,0.12)',
+          borderStyle: 'dashed',
+          borderColor: c.ring + '0.18)',
         }}
       />
+      <PulseRing size={core} delay={0} on={on} color={c.fg} />
+      <PulseRing size={core} delay={800} on={on} color={c.fg} />
+      <PulseRing size={core} delay={1600} on={on} color={c.fg} />
       <View
         style={{
-          position: 'absolute',
-          width: size - 40,
-          height: size - 40,
-          borderRadius: size,
-          borderWidth: 1,
-          borderColor: 'rgba(126,224,168,0.22)',
-        }}
-      />
-      <PulseRing size={size - 40} delay={0} on={on} />
-      <PulseRing size={size - 40} delay={1100} on={on} />
-      <View
-        style={{
-          width: 124,
-          height: 124,
-          borderRadius: 62,
-          backgroundColor: on ? '#0f2a22' : colors.card,
-          borderWidth: 1.5,
-          borderColor: on ? colors.accent : colors.cardBorder,
+          width: core,
+          height: core,
+          borderRadius: core / 2,
+          backgroundColor: on ? c.bg : colors.card,
+          borderWidth: 2,
+          borderColor: on ? c.fg : colors.cardBorder,
           alignItems: 'center',
           justifyContent: 'center',
-          shadowColor: colors.accent,
-          shadowOpacity: on ? 0.7 : 0,
-          shadowRadius: 24,
-          elevation: on ? 10 : 0,
+          shadowColor: c.fg,
+          shadowOpacity: on ? 0.8 : 0,
+          shadowRadius: 28,
+          elevation: on ? 12 : 0,
         }}
         accessible
-        accessibilityLabel={`${count} tokens watched${on ? '' : ', push alerts off'}`}
+        accessibilityLabel={`${count} tokens watched${on ? '' : ', push alerts off'}${tone === 'ok' ? '' : ', alerts in the last day'}`}
       >
-        <ShieldCheck size={22} color={on ? colors.accent : colors.textFaint} strokeWidth={1.8} />
+        <Icon size={22} color={fg} strokeWidth={1.8} />
         <Text style={{ color: colors.text, fontFamily: fonts.monoBold, fontSize: 40, lineHeight: 46 }}>{count}</Text>
         <Text
           style={{
-            color: on ? colors.accent : colors.textFaint,
+            color: fg,
             fontFamily: fonts.monoMedium,
-            fontSize: 9,
-            letterSpacing: 1.4,
+            fontSize: 8,
+            letterSpacing: 1.2,
+            textAlign: 'center',
+            paddingHorizontal: 8,
           }}
+          numberOfLines={2}
         >
-          TOKENS WATCHED
+          {c.label}
         </Text>
       </View>
     </View>

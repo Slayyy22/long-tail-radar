@@ -14,48 +14,58 @@ function RadarTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
   const visible = state.routes.filter((r) => r.name in ICONS)
 
   return (
+    // A solid strip under the floating bar, so list text never shows through or below it.
     <View
       style={{
         position: 'absolute',
-        left: 12,
-        right: 12,
-        bottom: Math.max(insets.bottom, 12),
-        height: 62,
-        borderRadius: radius.xl,
-        backgroundColor: 'rgba(14,20,23,0.96)',
-        borderColor: colors.cardBorder,
-        borderWidth: 1,
-        flexDirection: 'row',
-        justifyContent: 'space-around',
-        alignItems: 'center',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        paddingTop: 6,
+        paddingHorizontal: 12,
+        paddingBottom: Math.max(insets.bottom, 12),
+        backgroundColor: colors.bg,
       }}
     >
-      {visible.map((route) => {
-        const focused = state.routes[state.index]?.key === route.key
-        const Icon = ICONS[route.name as TabName]
-        const color = focused ? colors.accent : colors.textFaint
-        return (
-          <Pressable
-            key={route.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: focused }}
-            accessibilityLabel={(LABELS[route.name] ?? route.name).toLowerCase()}
-            hitSlop={8}
-            onPress={() => {
-              if (!focused) {
-                Haptics.selectionAsync().catch(() => {})
-                navigateToTab(route.key)
-              }
-            }}
-            style={{ alignItems: 'center', gap: 3, minWidth: 72, paddingVertical: 6 }}
-          >
-            <Icon size={22} color={color} strokeWidth={1.6} />
-            <Text style={{ color, fontFamily: fonts.monoMedium, fontSize: 10, letterSpacing: 1 }}>
-              {LABELS[route.name] ?? route.name.toUpperCase()}
-            </Text>
-          </Pressable>
-        )
-      })}
+      <View
+        style={{
+          height: 62,
+          borderRadius: radius.xl,
+          backgroundColor: colors.card,
+          borderColor: colors.cardBorder,
+          borderWidth: 1,
+          flexDirection: 'row',
+          justifyContent: 'space-around',
+          alignItems: 'center',
+        }}
+      >
+        {visible.map((route) => {
+          const focused = state.routes[state.index]?.key === route.key
+          const Icon = ICONS[route.name as TabName]
+          const color = focused ? colors.accent : colors.textFaint
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: focused }}
+              accessibilityLabel={(LABELS[route.name] ?? route.name).toLowerCase()}
+              hitSlop={8}
+              onPress={() => {
+                if (!focused) {
+                  Haptics.selectionAsync().catch(() => {})
+                  navigateToTab(route.key)
+                }
+              }}
+              style={{ alignItems: 'center', gap: 3, minWidth: 72, paddingVertical: 6 }}
+            >
+              <Icon size={22} color={color} strokeWidth={1.6} />
+              <Text style={{ color, fontFamily: fonts.monoMedium, fontSize: 10, letterSpacing: 1 }}>
+                {LABELS[route.name] ?? route.name.toUpperCase()}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
     </View>
   )
 }

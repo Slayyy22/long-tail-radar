@@ -72,3 +72,40 @@ export const AGE_RINGS: { label: string; ageSec: number }[] = [
   { label: '24H', ageSec: 24 * 3600 },
   { label: '7D', ageSec: 7 * 86400 },
 ]
+
+/**
+ * Nudge overlapping dots apart along their ring (the radius is the pool's age, so it stays put).
+ * A few passes are enough for 20 dots; positions stay stable because the input order is stable.
+ */
+export function spreadBlips(blips: Blip[], gap = 3, passes = 6): Blip[] {
+  const out = blips.map((b) => ({ ...b, r: Math.hypot(b.x, b.y), a: Math.atan2(b.y, b.x) }))
+  for (let k = 0; k < passes; k++) {
+    let moved = false
+    for (let i = 0; i < out.length; i++)
+      for (let j = i + 1; j < out.length; j++) {
+        const p = out[i]
+        const q = out[j]
+        const need = (p.size + q.size) / 2 + gap
+        const d = Math.hypot(p.r * Math.cos(p.a) - q.r * Math.cos(q.a), p.r * Math.sin(p.a) - q.r * Math.sin(q.a))
+        if (d >= need) continue
+        // Push both dots apart by angle, enough to cover the missing distance at their radius.
+        const push = (need - d) / 2
+        const dir = Math.sign(Math.sin(q.a - p.a)) || 1
+        p.a -= (dir * push) / Math.max(p.r, 1)
+        q.a += (dir * push) / Math.max(q.r, 1)
+        moved = true
+      }
+    if (!moved) break
+  }
+  return out.map(({ r, a, ...b }) => ({ ...b, x: Math.cos(a) * r, y: Math.sin(a) * r }))
+}
+
+/** Pick which dots get a text label: biggest first, skipping any too close to one already labelled. */
+export function pickLabels(blips: Blip[], max = 4, minDist = 46): Set<string> {
+  const chosen: Blip[] = []
+  for (const b of [...blips].sort((x, y) => (y.pool.liquidityUsd ?? 0) - (x.pool.liquidityUsd ?? 0))) {
+    if (chosen.length >= max) break
+    if (chosen.every((c) => Math.hypot(c.x - b.x, c.y - b.y) >= minDist)) chosen.push(b)
+  }
+  return new Set(chosen.map((b) => b.pool.pool))
+}

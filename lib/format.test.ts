@@ -11,6 +11,7 @@ describe('format', () => {
 
   it('keeps USD amounts tidy', () => {
     expect(usd(0)).toBe('$0')
+    expect(usd(0.0006)).toBe('<$1')
     expect(usd(999.6)).toBe('$1.0K')
     expect(usd(154_400)).toBe('$154.4K')
   })

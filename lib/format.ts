@@ -1,5 +1,7 @@
 export function usd(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return '—'
+  // Dollar amounts under $1 (an emptied pool, dust) read as prices if printed in full.
+  if (v > 0 && v < 1) return '<$1'
   const a = Math.abs(v)
   const s =
     a >= 1e9

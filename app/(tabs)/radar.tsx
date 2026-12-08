@@ -59,7 +59,7 @@ export default function RadarScreen() {
 
   const header = (
     <View>
-      <ScreenHeader eyebrow="LONG-TAIL RADAR" title="Sweep" right={<LiveBadge text="LIVE · 60s" />} />
+      <ScreenHeader eyebrow="LONG-TAIL RADAR" title="New on Solana" right={<LiveBadge text="LIVE · 60s" />} />
       <View style={{ alignItems: 'center', paddingTop: 10 }}>
         {q.isLoading ? (
           <View style={{ height: scopeSize, justifyContent: 'center' }}>
@@ -334,7 +334,10 @@ function PoolRow({ p, now }: { p: RadarPool; now: number }) {
           numberOfLines={1}
         >
           {p.gtScore != null ? `GT ${Math.round(p.gtScore)} · ` : ''}
-          {flags.length ? flags[0].label + ' · ' : ''}LP {usd(p.liquidityUsd)} · {p.buyers1h}/{p.sellers1h}
+          {flags.length ? flags[0].label + ' · ' : ''}LP {usd(p.liquidityUsd)}
+        </Text>
+        <Text style={[t.mono, { fontSize: 10, color: colors.textFaint }]} numberOfLines={1}>
+          last hour: {p.buyers1h} buyers · {p.sellers1h} sellers
         </Text>
       </View>
       <Text style={[t.monoBold, { fontSize: 14, color: up ? colors.ok : colors.danger }]}>{pct(p.change1h)}</Text>

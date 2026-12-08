@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { RadarPool } from '@/lib/coingecko'
-import { ageFraction, blipSize, hashAngle, layoutBlips, radiusFor, worstStatus } from '@/lib/radar-layout'
+import {
+  ageFraction,
+  blipSize,
+  hashAngle,
+  layoutBlips,
+  pickLabels,
+  radiusFor,
+  spreadBlips,
+  worstStatus,
+} from '@/lib/radar-layout'
 
 const pool = (over: Partial<RadarPool> = {}): RadarPool => ({
   pool: 'PoolAddr1111111111111111111111111111111111',
@@ -67,5 +76,27 @@ describe('radar layout', () => {
     const [fine] = layoutBlips([pool()], now, 20, 150)
     expect(fine.status).toBe('ok')
     expect(Math.hypot(fine.x, fine.y)).toBeCloseTo(radiusFor(3 * 86400, 20, 150))
+  })
+})
+
+describe('spreading and labels', () => {
+  const now = 1_700_000_000
+  const mk = (id: string, x: number, y: number, liq = 10_000) => ({
+    pool: { pool: id, liquidityUsd: liq } as any,
+    x,
+    y,
+    size: 20,
+    status: 'ok' as const,
+  })
+  it('pushes overlapping dots apart and keeps their distance from the centre', () => {
+    const [a, b] = spreadBlips([mk('a', 100, 0), mk('b', 100, 4)])
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(22)
+    expect(Math.hypot(a.x, a.y)).toBeCloseTo(100, 0)
+    expect(Math.hypot(b.x, b.y)).toBeCloseTo(Math.hypot(100, 4), 0)
+    void now
+  })
+  it('does not label two dots on top of each other', () => {
+    const set = pickLabels([mk('big', 0, 0, 1e6), mk('near', 10, 0, 5e5), mk('far', 100, 0, 1e5)])
+    expect([...set].sort()).toEqual(['big', 'far'])
   })
 })

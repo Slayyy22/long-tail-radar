@@ -29,7 +29,8 @@ export interface Scan {
 }
 
 export const THRESHOLDS = {
-  top10: { caution: 30, danger: 50 }, // % of supply in the 10 largest wallets
+  // % of supply in the 10 largest wallets; danger is capped at caution for pools older than 180 days with $1M+ liquidity.
+  top10: { caution: 30, danger: 50, establishedAgeSec: 180 * 86400, establishedLiquidityUsd: 1_000_000 },
   creator: { caution: 3, danger: 10 }, // % of supply in the creator wallet
   liquidity: { danger: 10_000, caution: 50_000 }, // USD in the most liquid pool
   poolAge: { danger: 3600, caution: 86400 }, // seconds since the most liquid pool was created
@@ -249,18 +250,28 @@ export function buildScan({
   // Holder concentration.
   const reported = info?.top10Pct ?? null
   const top10 = holders ? holders.realTop10Pct : reported
+  // Old, deep markets (RAY, JUP…) usually keep treasury, vesting and exchange wallets at the top. That
+  // concentration is still worth knowing, but it is not the rug-pull pattern of a new token: cap it at caution.
+  const main = pools[0]
+  const established =
+    main?.createdAt != null &&
+    now - main.createdAt >= THRESHOLDS.top10.establishedAgeSec &&
+    (main.liquidityUsd ?? 0) >= THRESHOLDS.top10.establishedLiquidityUsd
+  const top10Status: Status =
+    top10 == null
+      ? 'unknown'
+      : top10 >= THRESHOLDS.top10.danger
+        ? established
+          ? 'caution'
+          : 'danger'
+        : top10 >= THRESHOLDS.top10.caution
+          ? 'caution'
+          : 'ok'
   add({
     key: 'top10',
     label: holders ? 'Top 10 real wallets' : 'Top 10 wallets',
     source: SRC_INFO,
-    status:
-      top10 == null
-        ? 'unknown'
-        : top10 >= THRESHOLDS.top10.danger
-          ? 'danger'
-          : top10 >= THRESHOLDS.top10.caution
-            ? 'caution'
-            : 'ok',
+    status: top10Status,
     value: top10 == null ? 'Unknown' : `${top10.toFixed(1)}%`,
     detail:
       top10 == null
@@ -268,6 +279,9 @@ export function buildScan({
         : `The 10 largest wallets hold ${top10.toFixed(1)}% of supply${info?.holdersCount ? `, across ${info.holdersCount.toLocaleString('en-US')} holders` : ''}.` +
           (holders && holders.excluded.length
             ? ` Left out: ${holders.excluded.length} pool or curve account${holders.excluded.length > 1 ? 's' : ''} holding ${holders.excludedPct.toFixed(1)}%${reported != null ? ` (top 10 with them: ${reported.toFixed(1)}%)` : ''}.`
+            : '') +
+          (established && top10 >= THRESHOLDS.top10.danger
+            ? ' This pool is over 6 months old with deep liquidity: large holders here are often treasury, team vesting or exchange wallets. Worth checking who they are.'
             : ''),
   })
 
@@ -492,7 +506,8 @@ export function buildScan({
 /** Quick flags for a radar row, from the pool list alone (no extra requests). */
 export function quickFlags(p: RadarPool, now: number): { label: string; status: Status }[] {
   const out: { label: string; status: Status }[] = []
-  if (p.liquidityUsd != null && p.liquidityUsd < THRESHOLDS.liquidity.danger)
+  if (p.liquidityUsd != null && p.liquidityUsd < 100) out.push({ label: 'liquidity gone', status: 'danger' })
+  else if (p.liquidityUsd != null && p.liquidityUsd < THRESHOLDS.liquidity.danger)
     out.push({ label: 'thin liquidity', status: 'danger' })
   else if (p.liquidityUsd != null && p.liquidityUsd < THRESHOLDS.liquidity.caution)
     out.push({ label: 'low liquidity', status: 'caution' })
@@ -502,6 +517,7 @@ export function quickFlags(p: RadarPool, now: number): { label: string; status: 
     out.push({ label: 'new pool', status: 'caution' })
   if (p.sellers1h > 0 && p.buyers1h > 0 && p.sellers1h > 2 * p.buyers1h)
     out.push({ label: 'more sellers', status: 'caution' })
+  if (p.buyers1h >= 100 && p.sellers1h * 10 < p.buyers1h) out.push({ label: 'almost no sellers', status: 'caution' })
   if (p.change1h != null && p.change1h <= -30) out.push({ label: `${p.change1h.toFixed(0)}% in 1h`, status: 'caution' })
   return out
 }
