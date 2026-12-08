@@ -51,12 +51,19 @@ export async function getPushTokenIfAllowed(): Promise<string | null> {
   return status === 'granted' ? getPushToken() : null
 }
 
-/** Opens the token screen when a Guard alert is tapped (also when it launched the app). */
-export function onAlertTapped(open: (mint: string) => void): () => void {
+export interface AlertTap {
+  kind: string | null
+  mint: string | null
+  watchId: string | null
+}
+
+/** Reports a tapped Guard notification (also when it launched the app). */
+export function onAlertTapped(open: (tap: AlertTap) => void): () => void {
   if (!Notifications) return () => {}
   const handle = (r: NotificationResponse | null) => {
-    const mint = r?.notification.request.content.data?.mint
-    if (typeof mint === 'string') open(mint)
+    const d = (r?.notification.request.content.data ?? {}) as Record<string, unknown>
+    const str = (v: unknown) => (typeof v === 'string' ? v : null)
+    if (r) open({ kind: str(d.kind), mint: str(d.mint), watchId: str(d.watchId) })
   }
   Notifications.getLastNotificationResponseAsync().then(handle)
   const sub = Notifications.addNotificationResponseReceivedListener(handle)

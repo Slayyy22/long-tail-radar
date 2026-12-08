@@ -1,11 +1,11 @@
-import { router, Stack } from 'expo-router'
+import { Stack } from 'expo-router'
 import { useEffect } from 'react'
 import { StatusBar } from 'expo-status-bar'
 import 'react-native-reanimated'
 import { AppProviders } from '@/components/app-providers'
 import { ShareProvider } from '@/components/share-handler'
+import { AlertRouter } from '@/components/alert-router'
 import { colors, fonts } from '@/constants/theme'
-import { onAlertTapped } from '@/lib/push'
 import { useFonts } from 'expo-font'
 import * as SplashScreen from 'expo-splash-screen'
 import {
@@ -39,7 +39,6 @@ export default function RootLayout() {
   }, [ready])
 
   // A tapped Guard alert opens that token's scan.
-  useEffect(() => onAlertTapped((mint) => router.push({ pathname: '/token/[mint]', params: { mint } })), [])
 
   if (!ready) return null
 
@@ -57,7 +56,9 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="token/[mint]" options={{ headerShown: false }} />
+          <Stack.Screen name="incident" options={{ headerShown: false }} />
         </Stack>
+        <AlertRouter />
         <StatusBar style="light" />
       </ShareProvider>
     </AppProviders>
