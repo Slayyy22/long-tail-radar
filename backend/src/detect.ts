@@ -17,6 +17,8 @@ export interface WatchState {
   symbol: string
   dev: string | null
   baselineReserve: number | null
+  /** Pool depth (liquidity with price moves taken out) at the high-water mark; see poolDepth. */
+  baselineDepth?: number | null
   lastTradeTs: number
   cooldowns: Partial<Record<AlertKind, number>> // unix seconds until which the kind is muted
 }
@@ -40,6 +42,16 @@ export const RULES = {
   cooldownS: { CREATOR_SOLD: 0, LIQUIDITY_DROP: 3600, SELL_PRESSURE: 1800 } as Record<AlertKind, number>,
 }
 
+/**
+ * Pool depth: USD liquidity with price moves taken out. In a constant-product pool the USD reserve
+ * moves with the square root of the price, so a falling price alone shrinks it. R / (2·√(pBase·pQuote))
+ * stays flat under trading and falls only when liquidity is actually removed. Null without prices.
+ */
+export function poolDepth(reserveUsd: number | null, basePriceUsd: number | null, quotePriceUsd: number | null): number | null {
+  if (reserveUsd == null || !(reserveUsd > 0) || !(basePriceUsd! > 0) || !(quotePriceUsd! > 0)) return null
+  return reserveUsd / (2 * Math.sqrt(basePriceUsd! * quotePriceUsd!))
+}
+
 const usd = (v: number) => (v >= 1e6 ? "$" + (v / 1e6).toFixed(1) + "M" : v >= 1000 ? "$" + (v / 1000).toFixed(1) + "K" : "$" + Math.round(v))
 
 /** Parses CoinGecko pool trades (fetched with ?token=<mint>) into Trades. */
@@ -61,7 +73,7 @@ export interface Evaluation {
   next: WatchState
 }
 
-export function evaluate(state: WatchState, trades: Trade[], reserveUsd: number | null, now: number): Evaluation {
+export function evaluate(state: WatchState, trades: Trade[], reserveUsd: number | null, now: number, depthNow: number | null = null): Evaluation {
   const alerts: Alert[] = []
   const cooldowns = { ...state.cooldowns }
   const muted = (k: AlertKind) => (cooldowns[k] ?? 0) > now
@@ -85,9 +97,26 @@ export function evaluate(state: WatchState, trades: Trade[], reserveUsd: number 
     }
   }
 
-  // 2. Liquidity fell sharply since the baseline.
+  // 2. Liquidity was pulled. With pool prices, judge on depth (price moves taken out) so a falling price
+  //    alone never reads as liquidity leaving; without them, fall back to the USD reserve.
   let baselineReserve = state.baselineReserve
-  if (reserveUsd != null && reserveUsd > 0) {
+  let baselineDepth = state.baselineDepth ?? null
+  if (depthNow != null && reserveUsd != null) {
+    if (baselineDepth == null || depthNow > baselineDepth) {
+      baselineDepth = depthNow
+      baselineReserve = reserveUsd
+    } else if (depthNow < baselineDepth * (1 - RULES.liquidityDrop) && !muted("LIQUIDITY_DROP")) {
+      const drop = 1 - depthNow / baselineDepth
+      raise({
+        kind: "LIQUIDITY_DROP",
+        title: `${state.symbol}: liquidity pulled, depth down ${Math.round(drop * 100)}%`,
+        body: `Pool depth fell ${Math.round(drop * 100)}% beyond what price moves explain; the pool now holds ${usd(reserveUsd)}${baselineReserve ? ` (was ${usd(baselineReserve)})` : ""}. Exits get more expensive.`,
+        data: { mint: state.mint, kind: "LIQUIDITY_DROP", from: Math.round(baselineReserve ?? reserveUsd), to: Math.round(reserveUsd), dropPct: Math.round(drop * 100) },
+      })
+      baselineDepth = depthNow // re-arm from the new level
+      baselineReserve = reserveUsd
+    }
+  } else if (reserveUsd != null && reserveUsd > 0) {
     if (baselineReserve == null || reserveUsd > baselineReserve) baselineReserve = reserveUsd
     else if (reserveUsd < baselineReserve * (1 - RULES.liquidityDrop) && !muted("LIQUIDITY_DROP")) {
       const drop = 1 - reserveUsd / baselineReserve
@@ -95,7 +124,7 @@ export function evaluate(state: WatchState, trades: Trade[], reserveUsd: number 
         kind: "LIQUIDITY_DROP",
         title: `${state.symbol}: liquidity down ${Math.round(drop * 100)}%`,
         body: `Pool liquidity fell from ${usd(baselineReserve)} to ${usd(reserveUsd)}. Exits get more expensive as liquidity leaves.`,
-        data: { mint: state.mint, kind: "LIQUIDITY_DROP", from: Math.round(baselineReserve), to: Math.round(reserveUsd) },
+        data: { mint: state.mint, kind: "LIQUIDITY_DROP", from: Math.round(baselineReserve), to: Math.round(reserveUsd), dropPct: Math.round(drop * 100) },
       })
       baselineReserve = reserveUsd // re-arm from the new level
     }
@@ -118,5 +147,5 @@ export function evaluate(state: WatchState, trades: Trade[], reserveUsd: number 
   }
 
   const lastTradeTs = trades.length ? Math.max(state.lastTradeTs, trades[trades.length - 1].ts) : state.lastTradeTs
-  return { alerts, next: { ...state, baselineReserve, lastTradeTs, cooldowns } }
+  return { alerts, next: { ...state, baselineReserve, baselineDepth, lastTradeTs, cooldowns } }
 }

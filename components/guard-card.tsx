@@ -32,7 +32,10 @@ export function useGuard(mint: string, symbol: string) {
   })
   const stop = useMutation({
     mutationFn: () => stopWatch(current!.id, token.data!),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['watches'] }),
+    onSuccess: () => {
+      start.reset() // otherwise a finished "start" keeps the card reading "Guarding"
+      qc.invalidateQueries({ queryKey: ['watches'] })
+    },
   })
 
   return {

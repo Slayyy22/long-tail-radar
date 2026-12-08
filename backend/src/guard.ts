@@ -1,7 +1,7 @@
 // Guard: watch registration and the once-a-minute check.
 
 import { cgFetch, type ProxyEnv } from "./proxy"
-import { evaluate, parseTrades, type WatchState, type AlertKind } from "./detect"
+import { evaluate, parseTrades, poolDepth, type WatchState, type AlertKind } from "./detect"
 import { sendPush, isExpoToken, type PushMessage } from "./push"
 
 export interface GuardEnv extends ProxyEnv {
@@ -25,6 +25,8 @@ export interface WatchRow {
   pool: string | null
   dev: string | null
   baseline_reserve: number | null
+  baseline_depth?: number | null // pool depth high-water mark (price moves taken out)
+  start_reserve?: number | null // pool USD liquidity when Guard was turned on; never changes
   last_trade_ts: number
   cooldowns: string
   created_at: number
@@ -38,6 +40,7 @@ interface TokenFacts {
   dev: string | null
   pool: string | null
   reserveUsd: number | null
+  depth: number | null
 }
 
 /** Creator wallet (token info) and the most liquid pool with its USD reserve. */
@@ -61,6 +64,9 @@ async function tokenFacts(env: GuardEnv, mint: string, needInfo: boolean, fetchF
     dev,
     pool: best?.attributes?.address ?? null,
     reserveUsd: best ? Number(best.attributes.reserve_in_usd) : null,
+    depth: best
+      ? poolDepth(Number(best.attributes.reserve_in_usd), Number(best.attributes.base_token_price_usd), Number(best.attributes.quote_token_price_usd))
+      : null,
   }
 }
 
@@ -72,8 +78,18 @@ export async function createWatch(env: GuardEnv, body: any, now: number, fetchFn
 
   const existing = await env.DB.prepare("SELECT * FROM watches WHERE push_token = ? AND mint = ?").bind(pushToken, mint).first<WatchRow>()
   if (existing) {
-    if (!existing.active) await env.DB.prepare("UPDATE watches SET active = 1 WHERE id = ?").bind(existing.id).run()
-    return { status: 200, body: { watch: publicWatch({ ...existing, active: 1 }) } }
+    if (existing.active) return { status: 200, body: { watch: publicWatch(existing) } }
+    // Turned back on: start fresh, so old trades and an old liquidity level can't raise alerts.
+    const f = await tokenFacts(env, mint, true, fetchFn)
+    const fresh: WatchRow = {
+      ...existing, pool: f.pool ?? existing.pool, dev: f.dev ?? existing.dev, baseline_reserve: f.reserveUsd, baseline_depth: f.depth,
+      start_reserve: f.reserveUsd, last_trade_ts: now, cooldowns: "{}", created_at: now, last_check: null, info_at: now, active: 1,
+    }
+    await env.DB.prepare(
+      `UPDATE watches SET active = 1, pool = ?, dev = ?, baseline_reserve = ?, baseline_depth = ?, start_reserve = ?, last_trade_ts = ?,
+       cooldowns = '{}', created_at = ?, last_check = NULL, info_at = ? WHERE id = ?`,
+    ).bind(fresh.pool, fresh.dev, fresh.baseline_reserve, fresh.baseline_depth, fresh.start_reserve, now, now, now, existing.id).run()
+    return { status: 200, body: { watch: publicWatch(fresh) } }
   }
   const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM watches WHERE push_token = ? AND active = 1").bind(pushToken).first<{ n: number }>()
   if ((count?.n ?? 0) >= LIMITS.watchesPerDevice) return { status: 429, body: { error: `at most ${LIMITS.watchesPerDevice} tokens per device` } }
@@ -82,19 +98,19 @@ export async function createWatch(env: GuardEnv, body: any, now: number, fetchFn
   const symbol = (typeof body?.symbol === "string" && body.symbol.slice(0, 16)) || f.symbol || mint.slice(0, 4)
   const row: WatchRow = {
     id: crypto.randomUUID(), push_token: pushToken, owner, mint, symbol, pool: f.pool, dev: f.dev,
-    baseline_reserve: f.reserveUsd, last_trade_ts: now, cooldowns: "{}", created_at: now, last_check: null, info_at: now, active: 1,
+    baseline_reserve: f.reserveUsd, baseline_depth: f.depth, start_reserve: f.reserveUsd, last_trade_ts: now, cooldowns: "{}", created_at: now, last_check: null, info_at: now, active: 1,
   }
   await env.DB.prepare(
-    `INSERT INTO watches (id, push_token, owner, mint, symbol, pool, dev, baseline_reserve, last_trade_ts, cooldowns, created_at, info_at, active)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)`,
-  ).bind(row.id, pushToken, owner, mint, symbol, row.pool, row.dev, row.baseline_reserve, now, "{}", now, now).run()
+    `INSERT INTO watches (id, push_token, owner, mint, symbol, pool, dev, baseline_reserve, baseline_depth, start_reserve, last_trade_ts, cooldowns, created_at, info_at, active)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`,
+  ).bind(row.id, pushToken, owner, mint, symbol, row.pool, row.dev, row.baseline_reserve, row.baseline_depth, row.start_reserve, now, "{}", now, now).run()
   return { status: 201, body: { watch: publicWatch(row) } }
 }
 
 export function publicWatch(w: WatchRow) {
   return {
     id: w.id, mint: w.mint, symbol: w.symbol, owner: w.owner, pool: w.pool,
-    creatorWallet: w.dev, baselineLiquidityUsd: w.baseline_reserve, createdAt: w.created_at, lastCheck: w.last_check, active: !!w.active,
+    creatorWallet: w.dev, baselineLiquidityUsd: w.baseline_reserve, startLiquidityUsd: w.start_reserve ?? null, createdAt: w.created_at, lastCheck: w.last_check, active: !!w.active,
   }
 }
 
@@ -132,13 +148,13 @@ export async function runChecks(env: GuardEnv, now: number, fetchFn: typeof fetc
         : []
       const state: WatchState = {
         mint: w.mint, symbol: w.symbol, dev: needInfo ? f.dev : w.dev,
-        baselineReserve: w.baseline_reserve, lastTradeTs: w.last_trade_ts,
+        baselineReserve: w.baseline_reserve, baselineDepth: w.baseline_depth ?? null, lastTradeTs: w.last_trade_ts,
         cooldowns: JSON.parse(w.cooldowns || "{}") as Partial<Record<AlertKind, number>>,
       }
-      const { alerts, next } = evaluate(state, trades, f.reserveUsd, now)
+      const { alerts, next } = evaluate(state, trades, f.reserveUsd, now, f.depth)
       await env.DB.prepare(
-        "UPDATE watches SET pool = ?, dev = ?, baseline_reserve = ?, last_trade_ts = ?, cooldowns = ?, last_check = ?, info_at = ? WHERE id = ?",
-      ).bind(pool, next.dev, next.baselineReserve, next.lastTradeTs, JSON.stringify(next.cooldowns), now, needInfo ? now : w.info_at, w.id).run()
+        "UPDATE watches SET pool = ?, dev = ?, baseline_reserve = ?, baseline_depth = ?, last_trade_ts = ?, cooldowns = ?, last_check = ?, info_at = ? WHERE id = ?",
+      ).bind(pool, next.dev, next.baselineReserve, next.baselineDepth ?? null, next.lastTradeTs, JSON.stringify(next.cooldowns), now, needInfo ? now : w.info_at, w.id).run()
       for (const a of alerts) {
         const ins = await env.DB.prepare("INSERT INTO alerts (watch_id, mint, kind, title, body, data, ts) VALUES (?,?,?,?,?,?,?)")
           .bind(w.id, w.mint, a.kind, a.title, a.body, JSON.stringify(a.data), now).run()

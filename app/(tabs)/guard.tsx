@@ -354,7 +354,7 @@ function WatchRow({
         <Text style={[t.mono, { fontSize: 11, color: latest ? colors.dangerText : colors.textDim }]} numberOfLines={1}>
           {latest
             ? `${KIND_LABEL[latest.kind]} · ${age(Math.max(60, now - latest.ts))} ago`
-            : `LP then ${usd(w.baselineLiquidityUsd)} · since ${age(Math.max(60, now - w.createdAt))}`}
+            : `LP at start ${usd(w.startLiquidityUsd ?? w.baselineLiquidityUsd)} · since ${age(Math.max(60, now - w.createdAt))}`}
         </Text>
       </View>
       <StatusLights statuses={lights} />

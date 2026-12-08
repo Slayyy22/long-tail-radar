@@ -76,4 +76,18 @@ describe("parseTrades", () => {
     expect(out.map((x) => x.tx)).toEqual(["h1", "h2"])
     expect(out[1]).toMatchObject({ kind: "sell", wallet: "A", usd: 3.5 })
   })
+
+  it("judges liquidity on depth: a price fall alone does not alert, pulled liquidity does", async () => {
+    const { poolDepth } = await import("../src/detect")
+    // Constant-product pool: price down 64% shrinks the USD reserve by 40% with no liquidity removed.
+    const d0 = poolDepth(100_000, 1, 150)!
+    const afterDump = poolDepth(60_000, 0.36, 150)!
+    expect(afterDump / d0).toBeCloseTo(1, 5)
+    const s0 = { ...base, baselineDepth: d0 }
+    expect(evaluate(s0, [], 60_000, 2000, afterDump).alerts).toHaveLength(0)
+    // Half the liquidity pulled at the same price: depth halves.
+    const pulled = evaluate(s0, [], 50_000, 2000, poolDepth(50_000, 1, 150))
+    expect(pulled.alerts.map((a) => a.kind)).toEqual(["LIQUIDITY_DROP"])
+    expect(pulled.alerts[0].data).toMatchObject({ from: 100_000, to: 50_000, dropPct: 50 })
+  })
 })

@@ -66,12 +66,21 @@ export function buildIncident({
   } else {
     const from = Number(alert.data.from ?? watch?.baselineLiquidityUsd ?? 0)
     const to = Number(alert.data.to ?? 0)
-    sub = `${usd(from)} → ${usd(to)}`
-    steps.push({ ts: alert.ts, status: 'danger', title: `Pool liquidity fell from ${usd(from)} to ${usd(to)}` })
+    const pct = alert.data.dropPct != null ? ` · depth −${alert.data.dropPct}%` : ''
+    sub = `${usd(from)} → ${usd(to)}${pct}`
+    steps.push({
+      ts: alert.ts,
+      status: 'danger',
+      title: `Liquidity pulled from the pool: ${usd(from)} → ${usd(to)}${pct ? `, depth down ${alert.data.dropPct}% beyond price moves` : ''}`,
+    })
   }
   steps.push({ ts: alert.ts, status: 'caution', title: 'Push alert sent to this phone' })
 
-  const start = watch?.baselineLiquidityUsd ?? (alert.kind === 'LIQUIDITY_DROP' ? Number(alert.data.from) : null)
+  // A liquidity alert carries its own "from"; otherwise compare with the level when Guard was turned on.
+  const start =
+    alert.kind === 'LIQUIDITY_DROP' && alert.data.from != null
+      ? Number(alert.data.from)
+      : (watch?.startLiquidityUsd ?? watch?.baselineLiquidityUsd ?? null)
   const now = liquidityNow ?? (alert.kind === 'LIQUIDITY_DROP' ? Number(alert.data.to) : null)
   const liquidity = start && now != null && start > 0 ? { start, now, changePct: ((now - start) / start) * 100 } : null
 

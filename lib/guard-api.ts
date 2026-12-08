@@ -11,6 +11,8 @@ export interface Watch {
   pool: string | null
   creatorWallet: string | null
   baselineLiquidityUsd: number | null
+  /** Pool liquidity (USD) when Guard was turned on; older backends don't send it. */
+  startLiquidityUsd?: number | null
   createdAt: number
   lastCheck: number | null
   active: boolean

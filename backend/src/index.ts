@@ -1,6 +1,7 @@
 // Long-Tail Radar backend Worker.
 //
 //   GET  /onchain/networks/solana/...          CoinGecko onchain proxy (allow-listed, cached)
+//   GET  /jup/quote, POST /jup/swap               Jupiter swap API (API key server side)
 //   POST /guard/watch      {pushToken, mint, owner?, symbol?}   start watching a token
 //   GET  /guard/watches?pushToken=...           this device's watches and recent alerts
 //   DELETE /guard/watch/:id?pushToken=...       stop watching
@@ -12,8 +13,9 @@
 import { handleProxy, type ProxyEnv } from "./proxy"
 import { createWatch, listWatches, stopWatch, runChecks, sendTest, type GuardEnv } from "./guard"
 import { isExpoToken } from "./push"
+import { handleJupiter, type JupiterEnv } from "./jupiter"
 
-export interface Env extends GuardEnv, ProxyEnv {}
+export interface Env extends GuardEnv, ProxyEnv, JupiterEnv {}
 
 const HEADERS = { "content-type": "application/json", "Access-Control-Allow-Origin": "*" }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: HEADERS })
@@ -27,6 +29,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     return new Response(null, { headers: { ...HEADERS, "Access-Control-Allow-Methods": "GET, POST, DELETE", "Access-Control-Allow-Headers": "content-type" } })
   }
   if (p.startsWith("/onchain/") && req.method === "GET") return handleProxy(req, env, ctx)
+  if (p.startsWith("/jup/")) return handleJupiter(req, env, ctx)
 
   if (p === "/guard/watch" && req.method === "POST") {
     const body = await req.json().catch(() => null)

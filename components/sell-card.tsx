@@ -35,14 +35,15 @@ export function SellCard({ mint, symbol }: { mint: string; symbol: string }) {
   const [share, setShare] = useState<number | null>(null)
   const [step, setStep] = useState<Step>({ kind: 'idle' })
   const b = balance.data
-  if (!b) return null
+  // After selling everything the balance is gone, but the result (and its Solscan link) must stay on screen.
+  if (!b && step.kind !== 'done') return null
 
   const quote = async (pct: number) => {
     Haptics.selectionAsync().catch(() => {})
     setShare(pct)
     setStep({ kind: 'quoting' })
     try {
-      setStep({ kind: 'quoted', quote: await getQuote(mint, SOL_MINT, portion(b.raw, pct)) })
+      setStep({ kind: 'quoted', quote: await getQuote(mint, SOL_MINT, portion(b!.raw, pct)) })
     } catch (e) {
       setStep({ kind: 'error', message: (e as Error).message })
     }
@@ -79,7 +80,7 @@ export function SellCard({ mint, symbol }: { mint: string; symbol: string }) {
       <View style={[t.row, { justifyContent: 'space-between' }]}>
         <Text style={t.label}>YOUR {symbol.toUpperCase()}</Text>
         <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>
-          {b.ui.toLocaleString('en-US', { maximumFractionDigits: b.ui < 1 ? 6 : 2 })} {symbol}
+          {b ? `${b.ui.toLocaleString('en-US', { maximumFractionDigits: b.ui < 1 ? 6 : 2 })} ${symbol}` : `0 ${symbol}`}
         </Text>
       </View>
 

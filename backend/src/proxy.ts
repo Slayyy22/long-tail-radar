@@ -70,14 +70,15 @@ export async function handleProxy(req: Request, env: ProxyEnv, ctx: ExecutionCon
   const route = matchRoute(url.pathname)
   if (!route) return new Response(JSON.stringify({ error: "path not allowed" }), { status: 404, headers: { "content-type": "application/json", ...cors } })
 
+  const { url: up, headers } = upstream(env, url.pathname, url.searchParams)
+  // Key the cache on the filtered upstream URL, so junk query params can't force cache misses.
   const cache = typeof caches !== "undefined" ? caches.default : null
-  const cacheKey = new Request(url.toString(), { method: "GET" })
+  const cacheKey = new Request(up, { method: "GET" })
   if (cache) {
     const hit = await cache.match(cacheKey)
     if (hit) return hit
   }
 
-  const { url: up, headers } = upstream(env, url.pathname, url.searchParams)
   let r: Response
   try {
     r = await fetchFn(up, { headers, signal: AbortSignal.timeout(12000) })

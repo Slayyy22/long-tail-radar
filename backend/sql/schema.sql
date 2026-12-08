@@ -1,4 +1,4 @@
--- Tokens a phone asked Alpha Guard to watch.
+-- Tokens a phone asked Guard to watch.
 CREATE TABLE IF NOT EXISTS watches (
   id TEXT PRIMARY KEY,
   push_token TEXT NOT NULL,
@@ -7,7 +7,9 @@ CREATE TABLE IF NOT EXISTS watches (
   symbol TEXT NOT NULL,
   pool TEXT,                  -- most liquid pool, refreshed by the watcher
   dev TEXT,                   -- creator wallet from CoinGecko token info
-  baseline_reserve REAL,      -- pool liquidity (USD) the drop alert is measured from
+  baseline_reserve REAL,      -- pool liquidity (USD) at the depth high-water mark
+  baseline_depth REAL,        -- pool depth (liquidity with price moves taken out) high-water mark
+  start_reserve REAL,         -- pool liquidity (USD) when Guard was turned on
   last_trade_ts INTEGER NOT NULL DEFAULT 0,
   cooldowns TEXT NOT NULL DEFAULT '{}',
   created_at INTEGER NOT NULL,

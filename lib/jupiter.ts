@@ -2,8 +2,27 @@
 // transaction, and the user's wallet signs and sends it. The app never holds keys or funds.
 
 import { toUint8Array } from 'js-base64'
+import { BACKEND_URL } from '@/constants/radar-config'
 
-const JUP = 'https://lite-api.jup.ag/swap/v1'
+// Through our Worker, which adds the Jupiter API key; the keyless lite-api is the fallback for an older backend.
+const JUP = `${BACKEND_URL}/jup`
+const LITE = 'https://lite-api.jup.ag/swap/v1'
+
+async function jup(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    const res = await fetch(`${JUP}${path}`, init)
+    if (res.status !== 404) return res
+    // An older Worker without the /jup route answers its generic "not found".
+    const j = await res
+      .clone()
+      .json()
+      .catch(() => null)
+    if (j?.error !== 'not found') return res
+  } catch {
+    // backend unreachable: try Jupiter directly
+  }
+  return fetch(`${LITE}${path}`, init)
+}
 
 export const SOL_MINT = 'So11111111111111111111111111111111111111112'
 export const DEFAULT_SLIPPAGE_BPS = 300
@@ -47,7 +66,7 @@ export async function getQuote(
   slippageBps = DEFAULT_SLIPPAGE_BPS,
 ): Promise<Quote> {
   const q = new URLSearchParams({ inputMint, outputMint, amount: amount.toString(), slippageBps: String(slippageBps) })
-  const res = await fetch(`${JUP}/quote?${q}`)
+  const res = await jup(`/quote?${q}`)
   const j = await res.json().catch(() => null)
   if (!res.ok) throw new Error(j?.error ?? `Quote failed (${res.status})`)
   return parseQuote(j)
@@ -55,7 +74,7 @@ export async function getQuote(
 
 /** The swap transaction Jupiter built for this quote, as wire bytes ready for the wallet to sign. */
 export async function buildSwapTransaction(quote: Quote, userPublicKey: string): Promise<Uint8Array> {
-  const res = await fetch(`${JUP}/swap`, {
+  const res = await jup('/swap', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({

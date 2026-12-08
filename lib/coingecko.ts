@@ -400,3 +400,13 @@ export async function fetchTokenMarkets(mints: string[]): Promise<TokenMarket[]>
     out.push(...parseTokenMarkets(await get(`/tokens/multi/${mints.slice(i, i + 30).join(',')}`)))
   return out
 }
+
+/** The base token of a pool (a DexScreener / GeckoTerminal link holds a pool address, not a mint). */
+export function parsePoolBaseMint(json: any): string | null {
+  const id = json?.data?.relationships?.base_token?.data?.id
+  const mint = addressFromId(id)
+  return mint && isMint(mint) ? mint : null
+}
+
+export const fetchPoolBaseMint = async (pool: string) =>
+  parsePoolBaseMint(await get(`/pools/${pool}`, { include: 'base_token' }))

@@ -77,9 +77,12 @@ export function SeekerWalletProvider({
       queryClient.setQueryData(queryKey, next)
     }
 
+    // Read the authorization fresh from the query cache: right after connect() this render's
+    // `account` is still the old (empty) value, which made the first connect-and-sign fail.
     function connected() {
-      if (!account) throw new Error('Connect a wallet first')
-      return account
+      const current = toAccount(queryClient.getQueryData<StoredAuthorization | null>(queryKey)) ?? account
+      if (!current) throw new Error('Connect a wallet first')
+      return current
     }
 
     return {

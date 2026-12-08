@@ -29,6 +29,7 @@ import { EvidenceCard, RiskCell, SectionLabel } from '@/components/ui'
 import { colors, fonts, statusColor, t } from '@/constants/theme'
 import {
   fetchCandles,
+  fetchPoolBaseMint,
   fetchTokenInfo,
   fetchTokenMarket,
   fetchTokenPools,
@@ -131,7 +132,20 @@ function TokenCase({ mint }: { mint: string }) {
     retry: false,
   })
 
-  const loading = info.isLoading || pools.isLoading
+  // Not a token? A DexScreener / GeckoTerminal link carries the pool address: open that pool's token instead.
+  const notToken = info.isFetched && pools.isFetched && !pools.data?.length
+  const asPool = useQuery({
+    queryKey: ['poolBase', mint],
+    queryFn: () => fetchPoolBaseMint(mint),
+    enabled: notToken,
+    retry: false,
+  })
+  useEffect(() => {
+    if (asPool.data && asPool.data !== mint)
+      router.replace({ pathname: '/token/[mint]', params: { mint: asPool.data } })
+  }, [asPool.data, mint])
+
+  const loading = info.isLoading || pools.isLoading || (notToken && asPool.isLoading)
   // Ages are measured from when the data was fetched, which keeps rendering pure.
   const now = Math.floor(Math.max(pools.dataUpdatedAt, info.dataUpdatedAt, trades.dataUpdatedAt) / 1000)
   const scan = buildScan({
@@ -161,23 +175,38 @@ function TokenCase({ mint }: { mint: string }) {
   const flags = scan.danger + scan.caution
   const guard = useGuard(mint, symbol)
 
+  // Every check has to land before the flag badge or the haptic: a half-done scan must never read "NO FLAGS".
+  const steps = [
+    info.isFetched,
+    pools.isFetched,
+    mintAccount.isFetched,
+    topHolders.isFetched,
+    market.isFetched,
+    pools.isFetched && (!top || trades.isFetched),
+    decimals == null || px == null || !(px > 0) ? info.isFetched && pools.isFetched : exit.isFetched,
+  ]
+  const stepsDone = steps.filter(Boolean).length
+  const scanDone = stepsDone === steps.length
+
   // One haptic as the scan lands: a warning pattern if anything is red, a light tick otherwise.
   const buzzed = useRef(false)
   useEffect(() => {
-    if (loading || buzzed.current) return
+    if (!scanDone || buzzed.current) return
     buzzed.current = true
     if (scan.danger) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
     else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
-  }, [loading, scan.danger])
+  }, [scanDone, scan.danger])
 
   const up = (top?.change24h ?? 0) >= 0
-  const badge = flags
-    ? {
-        text: `${flags} FLAG${flags > 1 ? 'S' : ''}`,
-        bg: scan.danger ? colors.dangerSoft : colors.cautionSoft,
-        fg: scan.danger ? colors.danger : colors.caution,
-      }
-    : { text: 'NO FLAGS', bg: colors.accentSoft, fg: colors.accent }
+  const badge = !scanDone
+    ? { text: `SCANNING ${stepsDone}/${steps.length}`, bg: colors.cardRaised, fg: colors.textDim }
+    : flags
+      ? {
+          text: `${flags} FLAG${flags > 1 ? 'S' : ''}`,
+          bg: scan.danger ? colors.dangerSoft : colors.cautionSoft,
+          fg: scan.danger ? colors.danger : colors.caution,
+        }
+      : { text: 'NO FLAGS', bg: colors.accentSoft, fg: colors.accent }
 
   return (
     <SafeAreaView style={t.screen} edges={['top']}>
@@ -314,25 +343,35 @@ function TokenCase({ mint }: { mint: string }) {
                 </View>
               </View>
             ) : null}
-            <Pressable
-              onPress={() => setTab('summary')}
-              accessibilityRole="button"
-              accessibilityLabel={`${summary.headline} Open summary`}
-              style={[t.row, { marginTop: 16, gap: 8, flexWrap: 'wrap' }]}
-            >
-              {[
-                { n: summary.concerns.filter((c) => c.status === 'danger').length, l: 'serious', c: colors.danger },
-                { n: summary.concerns.filter((c) => c.status === 'caution').length, l: 'to watch', c: colors.caution },
-                { n: summary.goodSigns.length, l: 'good', c: colors.accent },
-              ].map((x) => (
-                <Text key={x.l} style={{ fontFamily: fonts.mono, fontSize: 12, color: x.n ? x.c : colors.textFaint }}>
-                  <Text style={{ fontFamily: fonts.monoBold }}>{x.n}</Text> {x.l}
+            {scanDone ? (
+              <Pressable
+                onPress={() => setTab('summary')}
+                accessibilityRole="button"
+                accessibilityLabel={`${summary.headline} Open summary`}
+                style={[t.row, { marginTop: 16, gap: 8, flexWrap: 'wrap' }]}
+              >
+                {[
+                  { n: summary.concerns.filter((c) => c.status === 'danger').length, l: 'serious', c: colors.danger },
+                  {
+                    n: summary.concerns.filter((c) => c.status === 'caution').length,
+                    l: 'to watch',
+                    c: colors.caution,
+                  },
+                  { n: summary.goodSigns.length, l: 'good', c: colors.accent },
+                ].map((x) => (
+                  <Text key={x.l} style={{ fontFamily: fonts.mono, fontSize: 12, color: x.n ? x.c : colors.textFaint }}>
+                    <Text style={{ fontFamily: fonts.monoBold }}>{x.n}</Text> {x.l}
+                  </Text>
+                ))}
+                <Text style={{ fontFamily: fonts.mono, fontSize: 12, color: colors.textFaint }}>
+                  · plain-words summary →
                 </Text>
-              ))}
-              <Text style={{ fontFamily: fonts.mono, fontSize: 12, color: colors.textFaint }}>
-                · plain-words summary →
+              </Pressable>
+            ) : (
+              <Text style={[t.mono, { fontSize: 12, color: colors.textFaint, marginTop: 16 }]}>
+                Scanning · {stepsDone} of {steps.length} checks in, results may still change
               </Text>
-            </Pressable>
+            )}
             <View
               style={[t.row, { marginTop: 10, padding: 4, borderRadius: 14, backgroundColor: colors.card, gap: 4 }]}
               accessibilityRole="tablist"
