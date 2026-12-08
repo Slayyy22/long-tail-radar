@@ -71,7 +71,7 @@ export function GuardCard({ guard, symbol }: { guard: Guard; symbol: string }) {
           <Icon size={20} color={guarded ? colors.accent : colors.textDim} strokeWidth={1.7} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={t.h2}>{guarded ? `Guarding ${symbol}` : 'Guard this token'}</Text>
+          <Text style={t.h2}>{guarded ? `${symbol} is on Nightwatch` : 'Add to Nightwatch'}</Text>
           <Text style={[t.dim, { fontSize: 11 }]}>
             Push if the creator sells, liquidity falls 40% or selling runs 3:1
           </Text>
@@ -94,7 +94,7 @@ export function GuardCard({ guard, symbol }: { guard: Guard; symbol: string }) {
             <ActivityIndicator size="small" color={guarded ? colors.text : colors.accentInk} />
           ) : (
             <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: guarded ? colors.text : colors.accentInk }}>
-              {guarded ? 'Stop' : 'Guard'}
+              {guarded ? 'Stop' : 'Add'}
             </Text>
           )}
         </Pressable>

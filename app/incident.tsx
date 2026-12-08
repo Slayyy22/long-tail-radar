@@ -113,7 +113,7 @@ export default function IncidentScreen() {
               <ShieldAlert size={26} color={colors.danger} strokeWidth={1.8} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[t.h1, { fontSize: 24 }]}>{incident?.headline ?? 'Guard alert'}</Text>
+              <Text style={[t.h1, { fontSize: 24 }]}>{incident?.headline ?? 'Nightwatch alert'}</Text>
               {incident?.sub ? (
                 <Text style={[t.mono, { fontSize: 12, color: colors.dangerText }]}>{incident.sub}</Text>
               ) : null}
@@ -126,8 +126,8 @@ export default function IncidentScreen() {
         ) : !incident ? (
           <Text style={[t.dim, t.pad, { marginTop: 24 }]}>
             {token.data
-              ? 'This alert is no longer in your Guard history.'
-              : 'Turn on push alerts on the Guard tab to see incidents.'}
+              ? 'This alert is no longer in your Nightwatch history.'
+              : 'Turn on push alerts on the Nightwatch tab to see incidents.'}
           </Text>
         ) : (
           <View style={t.pad}>
@@ -272,7 +272,7 @@ function LiquidityBar({ l }: { l: { start: number; now: number; changePct: numbe
   return (
     <View style={[t.card, { marginTop: 18, gap: 10 }]}>
       <View style={[t.row, { justifyContent: 'space-between' }]}>
-        <Text style={[t.mono, { fontSize: 11, letterSpacing: 1, color: '#a9bab6' }]}>LIQUIDITY VS GUARD START</Text>
+        <Text style={[t.mono, { fontSize: 11, letterSpacing: 1, color: '#a9bab6' }]}>LIQUIDITY VS WATCH START</Text>
         <Text style={[t.monoBold, { fontSize: 12, color: down ? colors.caution : colors.accent }]}>
           {l.changePct >= 0 ? '+' : ''}
           {Math.round(l.changePct)}%

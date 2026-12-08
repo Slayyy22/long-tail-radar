@@ -257,7 +257,7 @@ export default function WalletScreen() {
           title="Push alerts"
           sub={
             push.data
-              ? 'On · used by Guard'
+              ? 'On · used by Nightwatch'
               : enablePush.error
                 ? (enablePush.error as Error).message
                 : 'Off · tap to turn on'

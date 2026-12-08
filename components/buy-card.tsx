@@ -205,7 +205,9 @@ export function BuyCard({
               >
                 {armGuard ? <Check size={14} color={colors.accentInk} strokeWidth={3} /> : null}
               </View>
-              <Text style={[t.body, { fontSize: 13, flex: 1 }]}>Also turn on Guard alerts after the buy</Text>
+              <Text style={[t.body, { fontSize: 13, flex: 1 }]}>
+                Also add to Nightwatch after the buy (alerts if things go wrong)
+              </Text>
             </Pressable>
           )}
 

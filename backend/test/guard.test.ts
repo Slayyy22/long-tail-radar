@@ -73,7 +73,7 @@ describe("guard", () => {
     const r = await runChecks(env, t0 + 120, fakeFetch)
     expect(r.alerts).toBe(1)
     expect(world.pushes).toHaveLength(1)
-    expect(world.pushes[0]).toMatchObject({ to: TOKEN, title: "BONK: creator wallet sold $1.8K", data: { kind: "CREATOR_SOLD", mint: MINT } })
+    expect(world.pushes[0]).toMatchObject({ to: TOKEN, title: "Nightwatch · BONK: creator wallet sold $1.8K", data: { kind: "CREATOR_SOLD", mint: MINT } })
     // the same trade is not reported again next minute
     await runChecks(env, t0 + 180, fakeFetch)
     expect(world.pushes).toHaveLength(1)
@@ -82,7 +82,7 @@ describe("guard", () => {
   it("pushes when liquidity is pulled", async () => {
     world.reserve = 45_000
     await runChecks(env, t0 + 240, fakeFetch)
-    expect(world.pushes.at(-1)).toMatchObject({ title: "BONK: liquidity down 55%" })
+    expect(world.pushes.at(-1)).toMatchObject({ title: "Nightwatch · BONK: liquidity down 55%" })
   })
 
   it("lists the watch with its alert history, and stops it", async () => {

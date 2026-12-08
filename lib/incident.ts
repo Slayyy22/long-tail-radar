@@ -42,7 +42,7 @@ export function buildIncident({
 }): Incident {
   const steps: ReplayStep[] = []
   if (watch) {
-    steps.push({ ts: watch.createdAt, status: 'ok', title: 'Guard turned on for this token' })
+    steps.push({ ts: watch.createdAt, status: 'ok', title: 'Added to Nightwatch' })
     if (alert.ts - watch.createdAt > 120)
       steps.push({ ts: null, status: 'unknown', title: 'Checked every minute · no rule hit' })
   }

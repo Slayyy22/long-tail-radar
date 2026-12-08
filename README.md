@@ -1,6 +1,6 @@
 # Long-Tail Radar
 
-**Scan before you buy. Guard after you buy.**
+**Scan before you buy. Nightwatch after you buy.**
 
 A native Android app for Solana Seeker that finds long-tail tokens moving right now, shows the on-chain facts behind each one in plain language, lets you buy through your own wallet, and then keeps watching the token for you: you get a push notification when the creator wallet sells, liquidity is pulled or selling turns heavy.
 
@@ -24,7 +24,7 @@ Most tokens people actually trade sit far outside the top 100. On a phone, you u
 | **Scan**           | Paste an address or any link that contains one (pump.fun, DexScreener, Solscan…), or **share it to the app** from X, Telegram or a browser.                                                                                                             |
 | **Before you buy** | Mint and freeze authority, honeypot flag, top-10 holder share, creator wallet share, liquidity, pool age, CoinGecko's GT score, recent buy/sell flow and creator selling. Each check shows its number and source; worst first; unknown stays unknown.   |
 | **Buy**            | A Jupiter quote (amount out, minimum after slippage, price impact, route), signed and sent by your wallet through Seeker Connect / Mobile Wallet Adapter. The app never holds keys or funds.                                                            |
-| **Guard**          | One tap after you buy. A backend checks the token every minute and sends a push notification when: the **creator wallet sells**, **liquidity falls 40%+**, or **selling outweighs buying 3:1 in 10 minutes**. Tapping the alert opens the token's scan. |
+| **Nightwatch** (guard) | One tap after you buy. A backend checks the token every minute and sends a push notification when: the **creator wallet sells**, **liquidity falls 40%+**, or **selling outweighs buying 3:1 in 10 minutes**. Tapping the alert opens the token's scan. |
 
 Alerts and checks describe what the data shows. The app never says buy, sell or wait.
 
@@ -38,8 +38,8 @@ CoinGecko onchain data is the core of every screen, read through the app's own b
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
 | `/onchain/networks/solana/trending_pools`, `/new_pools` (`include=base_token`) | the Radar feeds and their quick flags                                                                                 |
 | `/onchain/networks/solana/tokens/{mint}/info`                                  | mint/freeze authority, honeypot, holders count and top-10 share, creator wallet and its share, GT score and its parts |
-| `/onchain/networks/solana/tokens/{mint}/pools`                                 | liquidity, pool age, most liquid pool (also used by Guard every minute)                                               |
-| `/onchain/networks/solana/pools/{pool}/trades`                                 | recent buy/sell flow, creator selling on the scan, and Guard's creator-sold and heavy-selling alerts                  |
+| `/onchain/networks/solana/tokens/{mint}/pools`                                 | liquidity, pool age, most liquid pool (also used by Nightwatch every minute)                                               |
+| `/onchain/networks/solana/pools/{pool}/trades`                                 | recent buy/sell flow, creator selling on the scan, and Nightwatch's creator-sold and heavy-selling alerts                  |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}`                      | price history (client in `lib/coingecko.ts`)                                                                          |
 
 CoinGecko data is attributed on every screen where it appears.
@@ -57,7 +57,7 @@ CoinGecko data is attributed on every screen where it appears.
 
 ```
 Android app (Expo, React Native, Solana Kit)
-  ├─ Radar / Scan / Token / Guard screens
+  ├─ Radar / Scan / Token / Nightwatch screens
   ├─ Seeker Connect (MWA) ── wallet signs Jupiter swaps
   └─ HTTPS ──► backend Worker (Cloudflare)
                  ├─ /onchain/...  CoinGecko proxy (allow-listed, cached, key added server-side)
@@ -92,13 +92,13 @@ npx wrangler deploy
 **Tests**
 
 ```bash
-npm test               # app: scan rules, parsers, Jupiter amounts, Guard client, template tests
+npm test               # app: scan rules, parsers, Jupiter amounts, Nightwatch client, template tests
 cd backend && npm test # proxy allow-list, alert rules, end-to-end watcher on a local D1
 ```
 
 ## Built during the hackathon
 
-The project was created on 7 December 2026 from the official Solana Mobile template; everything beyond the template (radar, scan, buy, Guard, share target, backend) was written during the hackathon.
+The project was created on 7 December 2026 from the official Solana Mobile template; everything beyond the template (radar, scan, buy, Nightwatch, share target, backend) was written during the hackathon.
 
 ## Screenshots
 

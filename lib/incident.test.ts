@@ -41,7 +41,7 @@ describe('incident replay', () => {
     })
     expect(i.headline).toBe('Creator wallet sold')
     expect(i.steps.map((s) => s.title)).toEqual([
-      'Guard turned on for this token',
+      'Added to Nightwatch',
       'Checked every minute · no rule hit',
       'Creator Crea…1111 sells $3.8K',
       'Push alert sent to this phone',

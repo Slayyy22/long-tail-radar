@@ -164,7 +164,7 @@ export async function runChecks(env: GuardEnv, now: number, fetchFn: typeof fetc
       for (const a of alerts) {
         const ins = await env.DB.prepare("INSERT INTO alerts (watch_id, mint, kind, title, body, data, ts) VALUES (?,?,?,?,?,?,?)")
           .bind(w.id, w.mint, a.kind, a.title, a.body, JSON.stringify(a.data), now).run()
-        pending.push({ w, msg: { to: w.push_token, title: a.title, body: a.body, data: { ...a.data, watchId: w.id } }, alertId: Number(ins.meta?.last_row_id) })
+        pending.push({ w, msg: { to: w.push_token, title: `Nightwatch · ${a.title}`, body: a.body, data: { ...a.data, watchId: w.id } }, alertId: Number(ins.meta?.last_row_id) })
       }
       report.checked++
       report.alerts += alerts.length
@@ -196,6 +196,6 @@ export async function sendTest(pushToken: string, fetchFn: typeof fetch = fetch)
     if (await cache.match(key)) return { ok: false, error: `one test per ${LIMITS.testCooldownS} seconds` }
     await cache.put(key, new Response("1", { headers: { "cache-control": `max-age=${LIMITS.testCooldownS}` } }))
   }
-  const [r] = await sendPush([{ to: pushToken, title: "Long-Tail Radar: test alert", body: "Push delivery works. This is a test, not a market event.", data: { kind: "TEST" } }], fetchFn)
+  const [r] = await sendPush([{ to: pushToken, title: "Nightwatch · test alert", body: "Push delivery works. This is a test, not a market event.", data: { kind: "TEST" } }], fetchFn)
   return r
 }

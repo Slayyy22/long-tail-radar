@@ -69,7 +69,7 @@ export default function GuardScreen() {
 
   const header = (
     <View>
-      <ScreenHeader eyebrow="GUARD" title="Watching while you sleep" />
+      <ScreenHeader eyebrow="NIGHTWATCH · ALERTS AFTER YOU BUY" title="Watching while you sleep" />
 
       <View style={{ paddingTop: 12, gap: 10 }}>
         <PulseShield count={watches.length} on={!!token.data} />
@@ -154,7 +154,7 @@ export default function GuardScreen() {
                     onPress={() => guardMint.mutate([h])}
                     disabled={guardMint.isPending}
                     accessibilityRole="button"
-                    accessibilityLabel={`Guard ${h.symbol}`}
+                    accessibilityLabel={`Add ${h.symbol} to Nightwatch`}
                     style={{
                       height: 34,
                       paddingHorizontal: 14,
@@ -166,7 +166,7 @@ export default function GuardScreen() {
                     {busy ? (
                       <ActivityIndicator size="small" color={colors.accent} />
                     ) : (
-                      <Text style={{ color: colors.accent, fontFamily: fonts.monoBold, fontSize: 12 }}>GUARD</Text>
+                      <Text style={{ color: colors.accent, fontFamily: fonts.monoBold, fontSize: 12 }}>+ WATCH</Text>
                     )}
                   </Pressable>
                 </View>
@@ -179,7 +179,7 @@ export default function GuardScreen() {
                 accessibilityRole="button"
                 style={[t.buttonGhost, { paddingVertical: 10, marginTop: 2 }]}
               >
-                <Text style={[t.buttonGhostText, { fontSize: 13 }]}>Guard all {unguarded.length}</Text>
+                <Text style={[t.buttonGhostText, { fontSize: 13 }]}>Watch all {unguarded.length}</Text>
               </Pressable>
             ) : null}
             {guardMint.error ? (
@@ -268,7 +268,9 @@ export default function GuardScreen() {
           data.isLoading && token.data ? (
             <ActivityIndicator color={colors.accent} />
           ) : (
-            <Text style={t.dim}>Nothing guarded yet. Open a token and turn on Guard, or tick it when you buy.</Text>
+            <Text style={t.dim}>
+              Nothing on Nightwatch yet. Open a token and tap “Add to Nightwatch”, or tick it when you buy.
+            </Text>
           )
         }
         renderItem={({ item }) => (

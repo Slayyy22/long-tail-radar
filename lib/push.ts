@@ -29,7 +29,7 @@ export async function getPushToken(): Promise<string> {
   if (!Device.isDevice) throw new Error('Push alerts need a real phone, not an emulator')
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(GUARD_CHANNEL, {
-      name: 'Guard alerts',
+      name: 'Nightwatch alerts',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 200, 120, 200],
     })

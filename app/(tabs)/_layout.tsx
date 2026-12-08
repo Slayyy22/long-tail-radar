@@ -6,9 +6,10 @@ import { Pressable, Text, View } from 'react-native'
 import { colors, fonts, radius } from '@/constants/theme'
 
 const ICONS = { radar: Radar, guard: Shield, wallet: Wallet } as const
+const LABELS: Record<string, string> = { radar: 'RADAR', guard: 'NIGHTWATCH', wallet: 'WALLET' }
 type TabName = keyof typeof ICONS
 
-/** Floating three-tab bar: Radar, Guard, Wallet. Scan stays routable but hidden. */
+/** Floating three-tab bar: Radar, Nightwatch (the guard route), Wallet. Scan stays routable but hidden. */
 function RadarTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
   const visible = state.routes.filter((r) => r.name in ICONS)
 
@@ -38,7 +39,7 @@ function RadarTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
             key={route.key}
             accessibilityRole="tab"
             accessibilityState={{ selected: focused }}
-            accessibilityLabel={route.name}
+            accessibilityLabel={(LABELS[route.name] ?? route.name).toLowerCase()}
             hitSlop={8}
             onPress={() => {
               if (!focused) {
@@ -50,7 +51,7 @@ function RadarTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
           >
             <Icon size={22} color={color} strokeWidth={1.6} />
             <Text style={{ color, fontFamily: fonts.monoMedium, fontSize: 10, letterSpacing: 1 }}>
-              {route.name.toUpperCase()}
+              {LABELS[route.name] ?? route.name.toUpperCase()}
             </Text>
           </Pressable>
         )
