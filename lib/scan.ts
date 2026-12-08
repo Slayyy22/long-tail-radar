@@ -325,7 +325,8 @@ export function buildScan({
 
   // Liquidity and pool age (most liquid pool).
   const top = pools[0]
-  const liq = top?.liquidityUsd ?? null
+  // A $0 reserve on a pool that trades is missing data on CoinGecko's side: treat it as unknown.
+  const liq = top?.liquidityUsd ? top.liquidityUsd : null
   const others = pools.slice(1).reduce((x, p) => x + (p.liquidityUsd ?? 0), 0)
   add({
     key: 'liquidity',
@@ -339,10 +340,12 @@ export function buildScan({
           : liq < THRESHOLDS.liquidity.caution
             ? 'caution'
             : 'ok',
-    value: usd(liq),
+    value: liq == null && top ? 'No data' : usd(liq),
     detail:
       liq == null
-        ? 'No pool found.'
+        ? top
+          ? 'CoinGecko reports $0 for this pool, which usually means its reserve is not measured yet, not that it is empty.'
+          : 'No pool found.'
         : `${usd(liq)} in the most liquid pool${top?.dex ? ` (${top.dex})` : ''}${others > 0 ? `; ${usd(others)} more across ${pools.length - 1} other pool${pools.length > 2 ? 's' : ''}` : ''}.${liq < THRESHOLDS.liquidity.caution ? ' Thin liquidity makes exits expensive.' : ''}`,
   })
   // Value resting on the pools: market cap (FDV if no market cap) against all liquidity. Large, established
@@ -510,7 +513,9 @@ export function buildScan({
  */
 export function quickFlags(p: RadarPool, now: number, ignoreAge = false): { label: string; status: Status }[] {
   const out: { label: string; status: Status }[] = []
-  if (p.liquidityUsd != null && p.liquidityUsd < 100) out.push({ label: 'liquidity gone', status: 'danger' })
+  // CoinGecko reports $0 for some busy new pools: that is missing data, not an empty pool.
+  if (p.liquidityUsd === 0) out.push({ label: 'no liquidity data', status: 'unknown' })
+  else if (p.liquidityUsd != null && p.liquidityUsd < 100) out.push({ label: 'liquidity gone', status: 'danger' })
   else if (p.liquidityUsd != null && p.liquidityUsd < THRESHOLDS.liquidity.danger)
     out.push({ label: 'thin liquidity', status: 'danger' })
   else if (p.liquidityUsd != null && p.liquidityUsd < THRESHOLDS.liquidity.caution)
@@ -518,6 +523,9 @@ export function quickFlags(p: RadarPool, now: number, ignoreAge = false): { labe
   if (p.sellers1h > 0 && p.buyers1h > 0 && p.sellers1h > 2 * p.buyers1h)
     out.push({ label: 'more sellers', status: 'caution' })
   if (p.buyers1h >= 100 && p.sellers1h * 10 < p.buyers1h) out.push({ label: 'almost no sellers', status: 'caution' })
+  // Lots of volume from few traders on a small pool: the same wallets trading back and forth.
+  if (p.volume1h != null && p.liquidityUsd && p.volume1h > 10 * p.liquidityUsd && p.buyers1h + p.sellers1h < 50)
+    out.push({ label: 'volume looks inflated', status: 'caution' })
   if (p.change1h != null && p.change1h <= -30) out.push({ label: `${p.change1h.toFixed(0)}% in 1h`, status: 'caution' })
   // Age last: on the New filter every pool is young, so it should not hide the more specific flags.
   if (ignoreAge) {

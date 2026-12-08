@@ -291,4 +291,14 @@ describe('sell-side checks', () => {
     expect(quickFlags(young, NOW).map((f) => f.label)).toEqual(['under 1h old'])
     expect(quickFlags(young, NOW, true)).toEqual([])
   })
+
+  it('reads a $0 reserve as missing data and flags inflated volume', () => {
+    const p = { ...pool, createdAt: NOW - 86400 * 3, change1h: 1 } as any
+    expect(quickFlags({ ...p, liquidityUsd: 0, buyers1h: 300, sellers1h: 200 }, NOW)[0]).toEqual({
+      label: 'no liquidity data',
+      status: 'unknown',
+    })
+    const inflated = quickFlags({ ...p, liquidityUsd: 150_000, volume1h: 5_900_000, buyers1h: 22, sellers1h: 21 }, NOW)
+    expect(inflated.map((f) => f.label)).toContain('volume looks inflated')
+  })
 })

@@ -104,8 +104,50 @@ export function parseRadarPools(json: any): RadarPool[] {
 export type RadarFilter = 'new' | 'gt75' | 'gt90' | 'social'
 
 /** The CoinGecko pool-screener (megafilter) query for a set of filters; the backend pins the network to Solana. */
+/**
+ * The long-tail limits sent with every radar query, so the screener itself drops big caps and pools
+ * without a usable reserve (a $0 reserve is usually missing data). Shown on screen as the radar's note.
+ */
+export const RADAR_LIMITS = { fdvMaxUsd: 50_000_000, reserveMinUsd: 5_000 }
+
+/** Bridged, wrapped, stable and staked tokens: not long-tail, even when their FDV on Solana looks small. */
+export const NOT_LONG_TAIL = new Set([
+  'So11111111111111111111111111111111111111112', // wSOL
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
+  '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo', // PYUSD
+  '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs', // WETH (Wormhole)
+  '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh', // WBTC (Wormhole)
+  'cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij', // cbBTC
+  'mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So', // mSOL
+  'J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn', // JitoSOL
+  'bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1', // bSOL
+  '27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4', // JLP
+])
+
+/**
+ * The screener lists pools, so a token traded on three DEXes appears three times. Keep one row per
+ * token, its most liquid pool, in the order the screener ranked the token first; drop non-long-tail mints.
+ */
+export function onePerToken(pools: RadarPool[]): RadarPool[] {
+  const best = new Map<string, RadarPool>()
+  const order: string[] = []
+  for (const p of pools) {
+    if (NOT_LONG_TAIL.has(p.mint)) continue
+    const cur = best.get(p.mint)
+    if (!cur) order.push(p.mint)
+    if (!cur || (p.liquidityUsd ?? 0) > (cur.liquidityUsd ?? 0)) best.set(p.mint, p)
+  }
+  return order.map((m) => best.get(m)!)
+}
+
 export function radarQuery(filters: RadarFilter[]): Record<string, string> {
-  const q: Record<string, string> = { sort: 'h1_trending', include: 'base_token' }
+  const q: Record<string, string> = {
+    sort: 'h1_trending',
+    include: 'base_token',
+    fdv_usd_max: String(RADAR_LIMITS.fdvMaxUsd),
+    reserve_in_usd_min: String(RADAR_LIMITS.reserveMinUsd),
+  }
   const checks: string[] = []
   // The screener's own GT filter is "75 or more"; 90+ narrows that list further with each token's exact score.
   if (filters.includes('gt75') || filters.includes('gt90')) checks.push('good_gt_score')
@@ -132,7 +174,13 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R
 export async function fetchRadar(filters: RadarFilter[]): Promise<RadarPool[]> {
   let pools: RadarPool[]
   try {
-    pools = parseRadarPools(await get('/pools/megafilter', radarQuery(filters), false))
+    // Two screener pages (40 pools), so about 20 tokens remain once duplicates are merged.
+    const q = radarQuery(filters)
+    const pages = await Promise.all([
+      get('/pools/megafilter', q, false),
+      get('/pools/megafilter', { ...q, page: '2' }, false).catch(() => null),
+    ])
+    pools = pages.flatMap((p) => (p ? parseRadarPools(p) : []))
   } catch (e) {
     // Older backend or keyless mode without the screener: the plain trending / new lists still work.
     const plain = filters.filter((f) => f !== 'new').length === 0
@@ -141,6 +189,7 @@ export async function fetchRadar(filters: RadarFilter[]): Promise<RadarPool[]> {
       ? parseRadarPools(await get('/new_pools', { include: 'base_token' }))
       : parseRadarPools(await get('/trending_pools', { include: 'base_token', duration: '1h' }))
   }
+  pools = onePerToken(pools).slice(0, 24)
   if (!filters.includes('gt75') && !filters.includes('gt90')) return pools
   // Add each token's exact GT Score (token info is cached by the backend), and apply 90+ when asked.
   const scores = await mapLimit(pools, 4, (p) =>

@@ -64,6 +64,15 @@ describe("handleProxy", () => {
     expect(u.searchParams.get("sort")).toBe("h1_trending")
   })
 
+  it("passes the screener's long-tail filters through", async () => {
+    const { seen } = await call({ COINGECKO_API_KEY: "secret" }, "/onchain/pools/megafilter?fdv_usd_max=50000000&reserve_in_usd_min=5000&sells_min=3&sells_duration=1h&evil=1")
+    const u = new URL(seen!.url)
+    expect(u.searchParams.get("fdv_usd_max")).toBe("50000000")
+    expect(u.searchParams.get("reserve_in_usd_min")).toBe("5000")
+    expect(u.searchParams.get("sells_duration")).toBe("1h")
+    expect(u.searchParams.has("evil")).toBe(false)
+  })
+
   it("refuses paths outside the allow-list without calling upstream", async () => {
     const { res, seen } = await call({ COINGECKO_API_KEY: "secret" }, "/coins/list")
     expect(res.status).toBe(404)

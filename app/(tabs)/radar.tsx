@@ -19,7 +19,7 @@ import { Attribution } from '@/components/attribution'
 import { RadarScope } from '@/components/radar-scope'
 import { LiveBadge, ScreenHeader, SectionLabel, TAB_BAR_SPACE } from '@/components/ui'
 import { colors, fonts, radius, statusColor, t } from '@/constants/theme'
-import { fetchRadar, type RadarFilter, type RadarPool } from '@/lib/coingecko'
+import { fetchRadar, RADAR_LIMITS, type RadarFilter, type RadarPool } from '@/lib/coingecko'
 import { age, pct, price, usd } from '@/lib/format'
 import { worstStatus } from '@/lib/radar-layout'
 import { quickFlags } from '@/lib/scan'
@@ -54,13 +54,20 @@ export default function RadarScreen() {
   const pools = q.data ?? []
   const active = FILTERS.filter((f) => filters.includes(f.key))
   const newOnly = filters.includes('new')
-  const note = `CoinGecko screener · 1h trending${active.length ? ' · ' + active.map((f) => f.note).join(' · ') : ''}`
+  // Exactly what was asked of CoinGecko, so the list is never a mystery.
+  const note = [
+    'CoinGecko screener · trending 1h',
+    `FDV under ${usd(RADAR_LIMITS.fdvMaxUsd)}`,
+    `liquidity ${usd(RADAR_LIMITS.reserveMinUsd)}+`,
+    ...active.map((f) => f.note),
+    'one dot per token',
+  ].join(' · ')
   const sel = pools.find((p) => p.pool === selected) ?? null
   const scopeSize = Math.min(width - 40, 340)
 
   const header = (
     <View>
-      <ScreenHeader eyebrow="LONG-TAIL RADAR" title="New on Solana" right={<LiveBadge text="LIVE · 60s" />} />
+      <ScreenHeader eyebrow="LONG-TAIL RADAR" title="Small caps, live" right={<LiveBadge text="LIVE · 60s" />} />
       <View style={{ alignItems: 'center', paddingTop: 10 }}>
         {q.isLoading ? (
           <View style={{ height: scopeSize, justifyContent: 'center' }}>

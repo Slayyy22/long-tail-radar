@@ -15,10 +15,9 @@ import Animated, {
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg'
 import { colors, fonts, statusColor } from '@/constants/theme'
 import type { RadarPool } from '@/lib/coingecko'
-import { AGE_RINGS, layoutBlips, pickLabels, radiusFor, spreadBlips } from '@/lib/radar-layout'
+import { type LabelBox, AGE_RINGS, layoutBlips, placeLabels, radiusFor, spreadBlips } from '@/lib/radar-layout'
 
 const INNER = 18
-const LABELLED = 8 // up to this many dots can show a name, each only while the sweep passes it
 
 /**
  * The sonar scope. The rotating sweep is decoration only: data refreshes on its own schedule,
@@ -45,9 +44,14 @@ export function RadarScope({
     () => spreadBlips(layoutBlips(pools, now, INNER + 8, outer, ignoreAge)),
     [pools, now, outer, ignoreAge],
   )
-  const labelled = useMemo(() => pickLabels(blips, LABELLED), [blips])
 
   const reduceMotion = useReducedMotion()
+  // With motion, names flash only near the sweep, so only nearby angles compete for space;
+  // without motion they all show at once.
+  const labels = useMemo(
+    () => placeLabels(blips, outer, { windowDeg: reduceMotion ? 360 : 100, selected }),
+    [blips, outer, reduceMotion, selected],
+  )
   const spin = useSharedValue(0)
   // Opening, 700 ms: the centre lights up (0–200), a ring sweeps outwards and fades (200–500),
   // the contacts fade in (500–700), then the sweep starts turning.
@@ -181,7 +185,6 @@ export function RadarScope({
         // No quick flag is not the same as safe: those dots are a cool blue, never green.
         const color = b.status === 'ok' ? colors.blue : statusColor[b.status]
         const isSel = selected === b.pool.pool
-        const showLabel = isSel || labelled.has(b.pool.pool)
         const pad = Math.max(0, (44 - b.size) / 2)
         return (
           <Pressable
@@ -194,11 +197,6 @@ export function RadarScope({
               position: 'absolute',
               left: c + b.x - b.size / 2,
               top: c + b.y - b.size / 2,
-              // Labels point towards the centre, so they never run off the scope's edge.
-              flexDirection: b.x > 0 ? 'row-reverse' : 'row',
-              alignItems: 'center',
-              gap: 5,
-              ...(b.x > 0 ? { left: undefined, right: size - (c + b.x + b.size / 2) } : null),
             }}
           >
             <BlipDot
@@ -209,16 +207,23 @@ export function RadarScope({
               spin={reduceMotion ? null : spin}
               boot={boot}
             />
-            {showLabel ? (
-              <BlipLabel
-                text={b.pool.symbol}
-                selected={isSel}
-                angleDeg={(Math.atan2(b.y, b.x) * 180) / Math.PI}
-                spin={reduceMotion ? null : spin}
-                boot={boot}
-              />
-            ) : null}
           </Pressable>
+        )
+      })}
+
+      {blips.map((b) => {
+        const box = labels.get(b.pool.pool)
+        if (!box) return null
+        return (
+          <BlipLabel
+            key={`label-${b.pool.pool}`}
+            text={b.pool.symbol}
+            box={{ ...box, l: c + box.l, t: c + box.t }}
+            selected={selected === b.pool.pool}
+            angleDeg={(Math.atan2(b.y, b.x) * 180) / Math.PI}
+            spin={reduceMotion ? null : spin}
+            boot={boot}
+          />
         )
       })}
     </View>
@@ -231,12 +236,14 @@ export function RadarScope({
  */
 function BlipLabel({
   text,
+  box,
   selected,
   angleDeg,
   spin,
   boot,
 }: {
   text: string
+  box: LabelBox
   selected: boolean
   angleDeg: number
   spin: SharedValue<number> | null
@@ -246,20 +253,39 @@ function BlipLabel({
     const appear = interpolate(boot.value, [0.71, 1], [0, 1], Extrapolation.CLAMP)
     if (selected || !spin) return { opacity: appear }
     const since = (((spin.value - angleDeg) % 360) + 360) % 360
-    // Full for the first 60° after the sweep passes, then fades out by 200°.
-    const v = since < 60 ? 1 : since < 200 ? 1 - (since - 60) / 140 : 0
+    // Full for the first 30° after the sweep passes, gone by 90°: few names on screen at once.
+    const v = since < 30 ? 1 : since < 90 ? 1 - (since - 30) / 60 : 0
     return { opacity: v * appear }
   })
   return (
-    <Animated.Text
+    <Animated.View
+      pointerEvents="none"
       style={[
-        { color: selected ? colors.text : '#cfd9d6', fontFamily: selected ? fonts.monoBold : fonts.mono, fontSize: 10 },
+        {
+          position: 'absolute',
+          left: box.l,
+          top: box.t,
+          width: box.w,
+          height: box.h,
+          borderRadius: 4,
+          backgroundColor: 'rgba(6,9,11,0.82)',
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
         style,
       ]}
-      numberOfLines={1}
     >
-      {text}
-    </Animated.Text>
+      <Text
+        style={{
+          color: selected ? colors.text : '#d6e0dd',
+          fontFamily: selected ? fonts.monoBold : fonts.mono,
+          fontSize: 10,
+        }}
+        numberOfLines={1}
+      >
+        {text}
+      </Text>
+    </Animated.View>
   )
 }
 

@@ -90,4 +90,12 @@ describe("parseTrades", () => {
     expect(pulled.alerts.map((a) => a.kind)).toEqual(["LIQUIDITY_DROP"])
     expect(pulled.alerts[0].data).toMatchObject({ from: 100_000, to: 50_000, dropPct: 50 })
   })
+
+  it("never reads a zero reserve (missing CoinGecko data) as liquidity pulled", async () => {
+    const { poolDepth } = await import("../src/detect")
+    const s0 = { ...base, baselineDepth: poolDepth(100_000, 1, 150)! }
+    const gap = evaluate(s0, [], 0, 2000, 0)
+    expect(gap.alerts).toHaveLength(0)
+    expect(gap.next.baselineDepth).toBe(s0.baselineDepth)
+  })
 })

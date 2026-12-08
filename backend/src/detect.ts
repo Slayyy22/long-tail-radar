@@ -73,7 +73,10 @@ export interface Evaluation {
   next: WatchState
 }
 
-export function evaluate(state: WatchState, trades: Trade[], reserveUsd: number | null, now: number, depthNow: number | null = null): Evaluation {
+export function evaluate(state: WatchState, trades: Trade[], reserveIn: number | null, now: number, depthIn: number | null = null): Evaluation {
+  // Zero or missing reserve means CoinGecko had no reading this minute: skip the liquidity rule.
+  const reserveUsd = reserveIn != null && reserveIn > 0 ? reserveIn : null
+  const depthNow = reserveUsd != null && depthIn != null && depthIn > 0 ? depthIn : null
   const alerts: Alert[] = []
   const cooldowns = { ...state.cooldowns }
   const muted = (k: AlertKind) => (cooldowns[k] ?? 0) > now
@@ -116,7 +119,7 @@ export function evaluate(state: WatchState, trades: Trade[], reserveUsd: number 
       baselineDepth = depthNow // re-arm from the new level
       baselineReserve = reserveUsd
     }
-  } else if (reserveUsd != null && reserveUsd > 0) {
+  } else if (reserveUsd != null) {
     if (baselineReserve == null || reserveUsd > baselineReserve) baselineReserve = reserveUsd
     else if (reserveUsd < baselineReserve * (1 - RULES.liquidityDrop) && !muted("LIQUIDITY_DROP")) {
       const drop = 1 - reserveUsd / baselineReserve

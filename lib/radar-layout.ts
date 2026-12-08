@@ -45,6 +45,8 @@ export function hashAngle(s: string): number {
 export function worstStatus(statuses: Status[]): Status {
   if (statuses.includes('danger')) return 'danger'
   if (statuses.includes('caution')) return 'caution'
+  // Missing data (e.g. no liquidity reading) is grey, not the blue of "no quick flags".
+  if (statuses.includes('unknown')) return 'unknown'
   return 'ok'
 }
 
@@ -100,34 +102,65 @@ export function spreadBlips(blips: Blip[], gap = 3, passes = 6): Blip[] {
   return out.map(({ r, a, ...b }) => ({ ...b, x: Math.cos(a) * r, y: Math.sin(a) * r }))
 }
 
+export interface LabelBox {
+  l: number
+  t: number
+  w: number
+  h: number
+}
+
 /**
- * Pick which dots get a text label: biggest first. The label sits beside the dot on the side facing the
- * centre (as the scope draws it); a dot is skipped if that text box would cover another dot or label.
+ * Where each dot's name goes, in scope coordinates (centre = 0,0). Names only show while the sweep
+ * passes, so two names conflict only if their dots are within `windowDeg` of each other by angle.
+ * Biggest pools are placed first; each name tries the side facing the centre, the outer side, above
+ * and below, and takes the first spot that covers no other dot, overlaps no conflicting name and stays
+ * inside the scope (`half`). A dot with no free spot shows no name (tapping it still does). The
+ * selected dot always gets one.
  */
-export function pickLabels(blips: Blip[], max = 4, charW = 7, h = 14): Set<string> {
-  type Box = { l: number; r: number; t: number; b: number }
-  const boxOf = (b: Blip): Box => {
-    const w = b.pool.symbol ? b.pool.symbol.length * charW + 6 : 30
-    const edge = b.size / 2 + 5
-    return b.x > 0
-      ? { l: b.x - edge - w, r: b.x - edge, t: b.y - h / 2, b: b.y + h / 2 }
-      : { l: b.x + edge, r: b.x + edge + w, t: b.y - h / 2, b: b.y + h / 2 }
+export function placeLabels(
+  blips: Blip[],
+  half: number,
+  { windowDeg = 100, selected = null as string | null, charW = 6.2, h = 14 } = {},
+): Map<string, LabelBox> {
+  const ang = (b: Blip) => (Math.atan2(b.y, b.x) * 180) / Math.PI
+  const near = (x: Blip, y: Blip) => {
+    const d = Math.abs(ang(x) - ang(y)) % 360
+    return Math.min(d, 360 - d) < windowDeg
   }
-  const hitsDot = (box: Box, d: Blip) => {
-    const cx = Math.max(box.l, Math.min(d.x, box.r))
-    const cy = Math.max(box.t, Math.min(d.y, box.b))
+  const hitsDot = (q: LabelBox, d: Blip) => {
+    const cx = Math.max(q.l, Math.min(d.x, q.l + q.w))
+    const cy = Math.max(q.t, Math.min(d.y, q.t + q.h))
     return Math.hypot(cx - d.x, cy - d.y) < d.size / 2 + 2
   }
-  const overlap = (p: Box, q: Box) => p.l < q.r && q.l < p.r && p.t < q.b && q.t < p.b
-  const chosen: Box[] = []
-  const ids: string[] = []
-  for (const b of [...blips].sort((x, y) => (y.pool.liquidityUsd ?? 0) - (x.pool.liquidityUsd ?? 0))) {
-    if (ids.length >= max) break
-    const box = boxOf(b)
-    if (blips.some((d) => d !== b && hitsDot(box, d))) continue
-    if (chosen.some((c) => overlap(c, box))) continue
-    chosen.push(box)
-    ids.push(b.pool.pool)
+  const overlap = (p: LabelBox, q: LabelBox) =>
+    p.l < q.l + q.w + 3 && q.l < p.l + p.w + 3 && p.t < q.t + q.h + 1 && q.t < p.t + p.h + 1
+  const placed: { b: Blip; box: LabelBox }[] = []
+  const out = new Map<string, LabelBox>()
+  const order = [...blips].sort(
+    (x, y) =>
+      Number(y.pool.pool === selected) - Number(x.pool.pool === selected) ||
+      (y.pool.liquidityUsd ?? 0) - (x.pool.liquidityUsd ?? 0),
+  )
+  for (const b of order) {
+    if (!b.pool.symbol) continue
+    const w = b.pool.symbol.length * charW + 10
+    const r = b.size / 2 + 4
+    const left: LabelBox = { l: b.x - r - w, t: b.y - h / 2, w, h }
+    const right: LabelBox = { l: b.x + r, t: b.y - h / 2, w, h }
+    const above: LabelBox = { l: b.x - w / 2, t: b.y - r - h, w, h }
+    const below: LabelBox = { l: b.x - w / 2, t: b.y + r, w, h }
+    const tries = b.x > 0 ? [left, right, above, below] : [right, left, above, below]
+    const ok = (q: LabelBox) =>
+      q.l >= -half &&
+      q.l + q.w <= half &&
+      q.t >= -half &&
+      q.t + q.h <= half &&
+      !blips.some((d) => d !== b && hitsDot(q, d)) &&
+      !placed.some((p) => near(p.b, b) && overlap(p.box, q))
+    const box = tries.find(ok) ?? (b.pool.pool === selected ? tries[0] : undefined)
+    if (!box) continue
+    placed.push({ b, box })
+    out.set(b.pool.pool, box)
   }
-  return new Set(ids)
+  return out
 }

@@ -31,7 +31,11 @@ export const ROUTES: { re: RegExp; ttl: number }[] = [
 const ALLOWED_QUERY = new Set([
   "token", "aggregate", "limit", "before_timestamp", "currency", "include", "page", "duration",
   "trade_volume_in_usd_greater_than", "include_market_cap", "include_24hr_vol", "include_24hr_price_change", "holders",
-  "sort", "checks", "reserve_in_usd_min", "pool_created_hour_max", "include_pnl_details",
+  "sort", "checks", "include_pnl_details",
+  // CoinGecko pool-screener (megafilter) filters: each value filter has _min/_max, count filters a _duration.
+  ...["fdv_usd", "reserve_in_usd", "h24_volume_usd", "pool_created_hour", "tx_count", "buys", "sells",
+    "holder_count", "top_10_holders_percentage", "price_change_percentage"].flatMap((k) => [`${k}_min`, `${k}_max`]),
+  "tx_count_duration", "buys_duration", "sells_duration", "price_change_percentage_duration",
 ])
 
 const MEGAFILTER = "/onchain/pools/megafilter"

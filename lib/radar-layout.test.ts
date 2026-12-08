@@ -5,7 +5,7 @@ import {
   blipSize,
   hashAngle,
   layoutBlips,
-  pickLabels,
+  placeLabels,
   radiusFor,
   spreadBlips,
   worstStatus,
@@ -82,7 +82,7 @@ describe('radar layout', () => {
 describe('spreading and labels', () => {
   const now = 1_700_000_000
   const mk = (id: string, x: number, y: number, liq = 10_000) => ({
-    pool: { pool: id, liquidityUsd: liq } as any,
+    pool: { pool: id, symbol: 'ABC', liquidityUsd: liq } as any,
     x,
     y,
     size: 20,
@@ -95,10 +95,21 @@ describe('spreading and labels', () => {
     expect(Math.hypot(b.x, b.y)).toBeCloseTo(Math.hypot(100, 4), 0)
     void now
   })
-  it('skips a label that would cover another dot', () => {
-    // 'big' sits left of centre, so its label runs right, straight over 'blocker'.
-    const set = pickLabels([mk('big', -100, 0, 1e6), mk('blocker', -70, 0, 1e3), mk('free', 0, 100, 1e5)])
-    expect(set.has('big')).toBe(false)
-    expect(set.has('free')).toBe(true)
+  it('places names where they cover no dot and skips dots with no room', () => {
+    const boxes = placeLabels([mk('big', -100, 0, 1e6), mk('blocker', -70, 0, 1e3), mk('free', 0, 100, 1e5)], 160)
+    // 'big' cannot face the centre (blocker in the way), so it goes to the outer side.
+    expect(boxes.get('big')!.l).toBeLessThan(-100)
+    expect(boxes.has('free')).toBe(true)
+  })
+  it('never overlaps two names that can show at the same time', () => {
+    const many = Array.from({ length: 12 }, (_, i) => mk(`p${i}`, 60 + (i % 3) * 4, -20 + i * 3, 1e4 + i))
+    const boxes = [...placeLabels(many, 160).values()]
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const p = boxes[i]
+        const q = boxes[j]
+        const hit = p.l < q.l + q.w && q.l < p.l + p.w && p.t < q.t + q.h && q.t < p.t + p.h
+        expect(hit).toBe(false)
+      }
   })
 })

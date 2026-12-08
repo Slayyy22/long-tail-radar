@@ -50,10 +50,12 @@ interface TokenFacts {
 /** Creator wallet (token info) and the most liquid pool with its USD reserve. */
 async function tokenFacts(env: GuardEnv, mint: string, needInfo: boolean, fetchFn: typeof fetch): Promise<TokenFacts> {
   const pools: any = await cgFetch(env, `/onchain/networks/solana/tokens/${mint}/pools`, new URLSearchParams(), fetchFn)
+  // A reserve of 0 on an actively traded pool is missing data on CoinGecko's side, not an empty pool:
+  // such pools are skipped, so a gap in the data can never read as liquidity being pulled.
   let best: any = null
   for (const p of (pools?.data ?? []) as any[]) {
     const r = Number(p?.attributes?.reserve_in_usd)
-    if (Number.isFinite(r) && (!best || r > Number(best.attributes.reserve_in_usd))) best = p
+    if (Number.isFinite(r) && r > 0 && (!best || r > Number(best.attributes.reserve_in_usd))) best = p
   }
   let symbol = ""
   let dev: string | null = null
