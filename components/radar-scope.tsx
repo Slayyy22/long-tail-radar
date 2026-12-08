@@ -1,0 +1,192 @@
+import { useEffect, useMemo } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated'
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg'
+import { colors, fonts, statusColor } from '@/constants/theme'
+import type { RadarPool } from '@/lib/coingecko'
+import { AGE_RINGS, layoutBlips, radiusFor } from '@/lib/radar-layout'
+
+const INNER = 18
+const LABELLED = 4 // the largest pools get a text label
+
+/**
+ * The sonar scope. The rotating sweep is decoration only: data refreshes on its own schedule,
+ * the sweep never implies something new was found.
+ */
+export function RadarScope({
+  pools,
+  now,
+  size,
+  selected,
+  onSelect,
+}: {
+  pools: RadarPool[]
+  now: number
+  size: number
+  selected: string | null
+  onSelect: (pool: RadarPool) => void
+}) {
+  const c = size / 2
+  const outer = c - 12
+  const blips = useMemo(() => layoutBlips(pools, now, INNER + 8, outer), [pools, now, outer])
+  const labelled = useMemo(
+    () =>
+      new Set(
+        [...pools]
+          .sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0))
+          .slice(0, LABELLED)
+          .map((p) => p.pool),
+      ),
+    [pools],
+  )
+
+  const reduceMotion = useReducedMotion()
+  const spin = useSharedValue(0)
+  useEffect(() => {
+    if (reduceMotion) return
+    spin.value = withRepeat(withTiming(360, { duration: 5000, easing: Easing.linear }), -1, false)
+  }, [reduceMotion, spin])
+  const sweepStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value}deg` }] }))
+
+  const wedge = (deg: number) => {
+    const a = (-deg * Math.PI) / 180
+    return `M${c},${c} L${c + outer},${c} A${outer},${outer} 0 0 0 ${c + outer * Math.cos(a)},${c + outer * Math.sin(a)} Z`
+  }
+
+  return (
+    <View style={{ width: size, height: size }} accessibilityLabel={`Radar with ${pools.length} pools`}>
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Circle cx={c} cy={c} r={outer} fill="#0a1311" stroke="#1c3a33" strokeWidth={1} />
+        {AGE_RINGS.map((ring) => (
+          <Circle
+            key={ring.label}
+            cx={c}
+            cy={c}
+            r={radiusFor(ring.ageSec, INNER + 8, outer)}
+            fill="none"
+            stroke="#173029"
+            strokeWidth={1}
+            strokeDasharray="3 4"
+          />
+        ))}
+        <Line x1={c} y1={c - outer} x2={c} y2={c + outer} stroke={colors.line} strokeWidth={1} />
+        <Line x1={c - outer} y1={c} x2={c + outer} y2={c} stroke={colors.line} strokeWidth={1} />
+      </Svg>
+
+      {reduceMotion ? null : (
+        <Animated.View style={[{ position: 'absolute', width: size, height: size }, sweepStyle]} pointerEvents="none">
+          <Svg width={size} height={size}>
+            <Defs>
+              <LinearGradient
+                id="sweep"
+                gradientUnits="userSpaceOnUse"
+                x1={c + outer * 0.8}
+                y1={c}
+                x2={c + outer * 0.4}
+                y2={c - outer * 0.7}
+              >
+                <Stop offset="0" stopColor={colors.accent} stopOpacity={0.32} />
+                <Stop offset="1" stopColor={colors.accent} stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Path d={wedge(65)} fill="url(#sweep)" />
+            <Line x1={c} y1={c} x2={c + outer} y2={c} stroke={colors.accent} strokeOpacity={0.5} strokeWidth={1} />
+          </Svg>
+        </Animated.View>
+      )}
+
+      {AGE_RINGS.map((ring) => (
+        <Text
+          key={ring.label}
+          style={{
+            position: 'absolute',
+            left: c + 5,
+            top: c - radiusFor(ring.ageSec, INNER + 8, outer) + 2,
+            color: '#4f6b64',
+            fontFamily: fonts.mono,
+            fontSize: 9,
+          }}
+        >
+          {ring.label}
+        </Text>
+      ))}
+
+      <View
+        style={{
+          position: 'absolute',
+          left: c - INNER / 2 - 4,
+          top: c - INNER / 2 - 4,
+          width: INNER + 8,
+          height: INNER + 8,
+          borderRadius: INNER,
+          borderWidth: 1,
+          borderColor: colors.accent,
+          backgroundColor: colors.bg,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent }} />
+      </View>
+
+      {blips.map((b) => {
+        const color = statusColor[b.status]
+        const isSel = selected === b.pool.pool
+        const showLabel = isSel || labelled.has(b.pool.pool)
+        const pad = Math.max(0, (44 - b.size) / 2)
+        return (
+          <Pressable
+            key={b.pool.pool}
+            onPress={() => onSelect(b.pool)}
+            hitSlop={pad}
+            accessibilityRole="button"
+            accessibilityLabel={`${b.pool.symbol}, preview`}
+            style={{
+              position: 'absolute',
+              left: c + b.x - b.size / 2,
+              top: c + b.y - b.size / 2,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <View
+              style={{
+                width: b.size,
+                height: b.size,
+                borderRadius: b.size / 2,
+                backgroundColor: color,
+                opacity: isSel ? 1 : 0.85,
+                borderWidth: isSel ? 2 : 0,
+                borderColor: colors.text,
+                shadowColor: color,
+                shadowOpacity: 0.9,
+                shadowRadius: 8,
+                elevation: isSel ? 6 : 0,
+              }}
+            />
+            {showLabel ? (
+              <Text
+                style={{
+                  color: isSel ? colors.text : '#cfd9d6',
+                  fontFamily: isSel ? fonts.monoBold : fonts.mono,
+                  fontSize: 10,
+                }}
+                numberOfLines={1}
+              >
+                {b.pool.symbol}
+              </Text>
+            ) : null}
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}

@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import type { RadarPool } from '@/lib/coingecko'
+import { ageFraction, blipSize, hashAngle, layoutBlips, radiusFor, worstStatus } from '@/lib/radar-layout'
+
+const pool = (over: Partial<RadarPool> = {}): RadarPool => ({
+  pool: 'PoolAddr1111111111111111111111111111111111',
+  name: 'X / SOL',
+  dex: 'raydium',
+  mint: 'Mint111111111111111111111111111111111111111',
+  symbol: 'X',
+  tokenName: 'X',
+  imageUrl: null,
+  priceUsd: 1,
+  liquidityUsd: 100_000,
+  marketCapUsd: null,
+  createdAt: 1_000_000 - 3 * 86400,
+  change1h: 0,
+  change24h: 0,
+  volume1h: 0,
+  volume24h: 0,
+  buys1h: 10,
+  sells1h: 10,
+  buyers1h: 10,
+  sellers1h: 10,
+  ...over,
+})
+
+describe('radar layout', () => {
+  it('puts younger pools closer to the centre', () => {
+    expect(ageFraction(0)).toBe(0)
+    expect(ageFraction(60)).toBeLessThan(ageFraction(3600))
+    expect(ageFraction(3600)).toBeLessThan(ageFraction(86400))
+    expect(ageFraction(30 * 86400)).toBe(1)
+    expect(ageFraction(null)).toBe(1)
+  })
+
+  it('maps age onto the ring between inner and outer radius', () => {
+    expect(radiusFor(0, 20, 150)).toBe(20)
+    expect(radiusFor(null, 20, 150)).toBe(150)
+  })
+
+  it('sizes dots by liquidity within bounds', () => {
+    expect(blipSize(null)).toBe(6)
+    expect(blipSize(500)).toBe(6)
+    expect(blipSize(1_000)).toBe(6)
+    expect(blipSize(1_000_000)).toBe(24)
+    expect(blipSize(5_000_000)).toBe(24)
+    expect(blipSize(30_000)).toBeGreaterThan(6)
+  })
+
+  it('keeps a pool at the same angle every time', () => {
+    expect(hashAngle('abc')).toBe(hashAngle('abc'))
+    expect(hashAngle('abc')).not.toBe(hashAngle('abd'))
+    const a = hashAngle('PoolAddr')
+    expect(a).toBeGreaterThanOrEqual(0)
+    expect(a).toBeLessThan(Math.PI * 2 + 1e-9)
+  })
+
+  it('colours a dot by its worst flag', () => {
+    expect(worstStatus([])).toBe('ok')
+    expect(worstStatus(['caution', 'ok'])).toBe('caution')
+    expect(worstStatus(['caution', 'danger'])).toBe('danger')
+    const now = 1_000_000
+    const [thin] = layoutBlips([pool({ liquidityUsd: 2_000 })], now, 20, 150)
+    expect(thin.status).toBe('danger')
+    const [fine] = layoutBlips([pool()], now, 20, 150)
+    expect(fine.status).toBe('ok')
+    expect(Math.hypot(fine.x, fine.y)).toBeCloseTo(radiusFor(3 * 86400, 20, 150))
+  })
+})

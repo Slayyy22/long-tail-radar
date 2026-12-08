@@ -1,3 +1,4 @@
+import { TAB_BAR_SPACE } from '@/components/ui'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
@@ -90,7 +91,7 @@ export default function GuardScreen() {
       <FlatList
         data={data.data?.watches ?? []}
         keyExtractor={(w) => w.id}
-        contentContainerStyle={{ padding: 16, gap: 10 }}
+        contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: TAB_BAR_SPACE }}
         ListHeaderComponent={header}
         refreshControl={
           <RefreshControl

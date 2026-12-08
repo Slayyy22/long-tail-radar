@@ -1,27 +1,74 @@
 import { Tabs } from 'expo-router'
-import { ColorValue, Text } from 'react-native'
-import { colors } from '@/constants/theme'
+import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs'
+import * as Haptics from 'expo-haptics'
+import { Radar, Shield, Wallet } from 'lucide-react-native'
+import { Pressable, Text, View } from 'react-native'
+import { colors, fonts, radius } from '@/constants/theme'
 
-const icon = (glyph: string) =>
-  function TabIcon({ color }: { color: ColorValue }) {
-    return <Text style={{ color, fontSize: 18 }}>{glyph}</Text>
-  }
+const ICONS = { radar: Radar, guard: Shield, wallet: Wallet } as const
+type TabName = keyof typeof ICONS
+
+/** Floating three-tab bar: Radar, Guard, Wallet. Scan stays routable but hidden. */
+function RadarTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
+  const visible = state.routes.filter((r) => r.name in ICONS)
+
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        left: 12,
+        right: 12,
+        bottom: Math.max(insets.bottom, 12),
+        height: 62,
+        borderRadius: radius.xl,
+        backgroundColor: 'rgba(14,20,23,0.96)',
+        borderColor: colors.cardBorder,
+        borderWidth: 1,
+        flexDirection: 'row',
+        justifyContent: 'space-around',
+        alignItems: 'center',
+      }}
+    >
+      {visible.map((route) => {
+        const focused = state.routes[state.index]?.key === route.key
+        const Icon = ICONS[route.name as TabName]
+        const color = focused ? colors.accent : colors.textFaint
+        return (
+          <Pressable
+            key={route.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: focused }}
+            accessibilityLabel={route.name}
+            hitSlop={8}
+            onPress={() => {
+              if (!focused) {
+                Haptics.selectionAsync().catch(() => {})
+                navigateToTab(route.key)
+              }
+            }}
+            style={{ alignItems: 'center', gap: 3, minWidth: 72, paddingVertical: 6 }}
+          >
+            <Icon size={22} color={color} strokeWidth={1.6} />
+            <Text style={{ color, fontFamily: fonts.monoMedium, fontSize: 10, letterSpacing: 1 }}>
+              {route.name.toUpperCase()}
+            </Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
 
 export default function TabsLayout() {
   return (
     <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.cardBorder },
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.textDim,
-        sceneStyle: { backgroundColor: colors.bg },
-      }}
+      tabBar={(props) => <RadarTabBar {...props} />}
+      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}
     >
-      <Tabs.Screen name="radar" options={{ title: 'Radar', tabBarIcon: icon('◎') }} />
-      <Tabs.Screen name="scan" options={{ title: 'Scan', tabBarIcon: icon('⌕') }} />
-      <Tabs.Screen name="guard" options={{ title: 'Guard', tabBarIcon: icon('⛨') }} />
-      <Tabs.Screen name="wallet" options={{ title: 'Wallet', tabBarIcon: icon('◈') }} />
+      <Tabs.Screen name="radar" />
+      <Tabs.Screen name="guard" />
+      <Tabs.Screen name="wallet" />
+      <Tabs.Screen name="scan" options={{ href: null }} />
     </Tabs>
   )
 }

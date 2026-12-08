@@ -1,117 +1,317 @@
+import Clipboard from '@react-native-clipboard/clipboard'
 import { useQuery } from '@tanstack/react-query'
-import { Image } from 'expo-image'
 import { router } from 'expo-router'
+import * as Haptics from 'expo-haptics'
+import { ArrowRight, ClipboardPaste, ScanLine } from 'lucide-react-native'
 import { useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Attribution } from '@/components/attribution'
-import { FlagPill } from '@/components/signal-row'
-import { colors, t } from '@/constants/theme'
-import { fetchRadar, type RadarFeed, type RadarPool } from '@/lib/coingecko'
+import { RadarScope } from '@/components/radar-scope'
+import { LiveBadge, ScreenHeader, SectionLabel, TAB_BAR_SPACE } from '@/components/ui'
+import { colors, fonts, radius, statusColor, t } from '@/constants/theme'
+import { fetchRadar, type RadarPool } from '@/lib/coingecko'
 import { age, pct, price, usd } from '@/lib/format'
-import { quickFlags } from '@/lib/scan'
+import { worstStatus } from '@/lib/radar-layout'
+import { THRESHOLDS, quickFlags } from '@/lib/scan'
+import { extractMint } from '@/lib/scan-input'
 
-const FEEDS: { key: RadarFeed; label: string }[] = [
+type Filter = 'trending' | 'new' | 'thin'
+const FILTERS: { key: Filter; label: string }[] = [
   { key: 'trending', label: 'Trending' },
   { key: 'new', label: 'New pools' },
+  { key: 'thin', label: 'Thin LP' },
 ]
 
+const openToken = (p: RadarPool) => router.push({ pathname: '/token/[mint]', params: { mint: p.mint, pool: p.pool } })
+
 export default function RadarScreen() {
-  const [feed, setFeed] = useState<RadarFeed>('trending')
+  const { width } = useWindowDimensions()
+  const [filter, setFilter] = useState<Filter>('trending')
+  const [selected, setSelected] = useState<string | null>(null)
+  const feed = filter === 'trending' ? 'trending' : 'new'
   const q = useQuery({ queryKey: ['radar', feed], queryFn: () => fetchRadar(feed), refetchInterval: 60_000 })
   const now = Math.floor(q.dataUpdatedAt / 1000)
+  const pools = (q.data ?? []).filter(
+    (p) => filter !== 'thin' || (p.liquidityUsd != null && p.liquidityUsd < THRESHOLDS.liquidity.caution),
+  )
+  const sel = pools.find((p) => p.pool === selected) ?? null
+  const scopeSize = Math.min(width - 40, 340)
+
+  const header = (
+    <View>
+      <ScreenHeader eyebrow="LONG-TAIL RADAR" title="Sweep" right={<LiveBadge text="LIVE · 60s" />} />
+      <View style={{ alignItems: 'center', paddingTop: 10 }}>
+        {q.isLoading ? (
+          <View style={{ height: scopeSize, justifyContent: 'center' }}>
+            <ActivityIndicator color={colors.accent} />
+          </View>
+        ) : (
+          <RadarScope
+            pools={pools}
+            now={now}
+            size={scopeSize}
+            selected={selected}
+            onSelect={(p) => {
+              Haptics.selectionAsync().catch(() => {})
+              setSelected(p.pool === selected ? null : p.pool)
+            }}
+          />
+        )}
+        <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 8, textAlign: 'center' }]}>
+          closer = younger pool · bigger = more liquidity · colour = flags
+        </Text>
+      </View>
+
+      {sel ? <Preview p={sel} now={now} /> : null}
+
+      <View style={[t.row, { gap: 6, paddingTop: 14 }]}>
+        {FILTERS.map((f) => {
+          const on = filter === f.key
+          return (
+            <Pressable
+              key={f.key}
+              onPress={() => {
+                setFilter(f.key)
+                setSelected(null)
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              style={{
+                flex: 1,
+                height: 36,
+                borderRadius: radius.pill,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: on ? colors.accent : 'transparent',
+                borderWidth: on ? 0 : 1,
+                borderColor: colors.cardBorder,
+              }}
+            >
+              <Text
+                style={{
+                  color: on ? colors.accentInk : '#cfd9d6',
+                  fontFamily: on ? fonts.semibold : fonts.regular,
+                  fontSize: 13,
+                }}
+              >
+                {f.label}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
+
+      <ScanBar />
+      <SectionLabel right={`${pools.length} pools`}>POOLS</SectionLabel>
+    </View>
+  )
 
   return (
     <SafeAreaView style={t.screen} edges={['top']}>
-      <View style={[t.pad, { gap: 4, paddingTop: 8, paddingBottom: 12 }]}>
-        <Text style={t.h1}>Long-Tail Radar</Text>
-        <Text style={t.dim}>Solana tokens moving right now. Tap one for a full scan before you buy.</Text>
-      </View>
-      <View style={[t.pad, t.row, { gap: 8, paddingBottom: 8 }]}>
-        {FEEDS.map((f) => (
-          <Pressable
-            key={f.key}
-            onPress={() => setFeed(f.key)}
-            style={[
-              t.pill,
-              {
-                paddingHorizontal: 14,
-                paddingVertical: 6,
-                borderColor: feed === f.key ? colors.accent : colors.cardBorder,
-                backgroundColor: feed === f.key ? colors.accent + '22' : 'transparent',
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: feed === f.key }}
-          >
-            <Text style={{ color: feed === f.key ? colors.accent : colors.textDim, fontWeight: '600' }}>{f.label}</Text>
-          </Pressable>
-        ))}
-      </View>
-      {q.isLoading ? (
-        <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} />
-      ) : q.error ? (
-        <Text style={[t.dim, t.pad, { marginTop: 24 }]}>Could not load the radar: {(q.error as Error).message}</Text>
-      ) : (
-        <FlatList
-          data={q.data ?? []}
-          keyExtractor={(p) => p.pool}
-          contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingBottom: 8 }}
-          refreshControl={
-            <RefreshControl
-              refreshing={q.isRefetching}
-              onRefresh={() => {
-                q.refetch()
-              }}
-              tintColor={colors.accent}
-            />
-          }
-          renderItem={({ item }) => <RadarRow p={item} now={now} />}
-          ListFooterComponent={<Attribution />}
-          ListEmptyComponent={<Text style={t.dim}>Nothing on the radar right now.</Text>}
-        />
-      )}
+      <FlatList
+        data={q.error ? [] : pools}
+        keyExtractor={(p) => p.pool}
+        contentContainerStyle={{ paddingHorizontal: 20, gap: 8, paddingBottom: TAB_BAR_SPACE }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={q.isRefetching}
+            onRefresh={() => {
+              q.refetch()
+            }}
+            tintColor={colors.accent}
+          />
+        }
+        ListHeaderComponent={header}
+        renderItem={({ item }) => <PoolRow p={item} now={now} />}
+        ListFooterComponent={<Attribution />}
+        ListEmptyComponent={
+          q.isLoading ? undefined : (
+            <Text style={t.dim}>
+              {q.error ? `Could not load the radar: ${(q.error as Error).message}` : 'Nothing on the radar right now.'}
+            </Text>
+          )
+        }
+      />
     </SafeAreaView>
   )
 }
 
-function RadarRow({ p, now }: { p: RadarPool; now: number }) {
+/** Paste box: an address or a link that contains one opens the token screen. */
+function ScanBar() {
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+
+  const go = (raw: string) => {
+    const mint = extractMint(raw.trim())
+    if (!mint) {
+      setError('No Solana token address found in that text.')
+      return
+    }
+    setError('')
+    setText('')
+    router.push({ pathname: '/token/[mint]', params: { mint } })
+  }
+
+  return (
+    <View style={{ paddingTop: 12, gap: 6 }}>
+      <View
+        style={[
+          t.row,
+          {
+            gap: 10,
+            height: 50,
+            paddingLeft: 14,
+            paddingRight: 6,
+            borderRadius: 14,
+            backgroundColor: colors.card,
+            borderWidth: 1,
+            borderColor: error ? colors.dangerBorder : colors.cardBorder,
+          },
+        ]}
+      >
+        <ScanLine size={18} color={colors.textFaint} strokeWidth={1.6} />
+        <TextInput
+          value={text}
+          onChangeText={(v) => {
+            setText(v)
+            if (error) setError('')
+          }}
+          placeholder="Paste mint, pump.fun or DexScreener link"
+          placeholderTextColor={colors.textFaint}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          onSubmitEditing={() => go(text)}
+          accessibilityLabel="Token address or link"
+          style={{ flex: 1, color: colors.text, fontFamily: fonts.regular, fontSize: 13, paddingVertical: 0 }}
+        />
+        {text ? (
+          <Pressable
+            onPress={() => go(text)}
+            accessibilityRole="button"
+            style={{
+              height: 38,
+              paddingHorizontal: 14,
+              borderRadius: 10,
+              backgroundColor: colors.accentSoft,
+              justifyContent: 'center',
+            }}
+          >
+            <Text style={{ color: colors.accent, fontFamily: fonts.monoBold, fontSize: 12 }}>SCAN</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={async () => {
+              const clip = await Clipboard.getString()
+              setText(clip)
+              go(clip)
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Paste from clipboard and scan"
+            style={[
+              t.row,
+              { gap: 6, height: 38, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.accentSoft },
+            ]}
+          >
+            <ClipboardPaste size={15} color={colors.accent} strokeWidth={1.8} />
+            <Text style={{ color: colors.accent, fontFamily: fonts.monoBold, fontSize: 12 }}>PASTE</Text>
+          </Pressable>
+        )}
+      </View>
+      {error ? (
+        <Text style={{ color: colors.dangerText, fontFamily: fonts.regular, fontSize: 12 }}>{error}</Text>
+      ) : null}
+    </View>
+  )
+}
+
+/** Card under the scope for the tapped dot. */
+function Preview({ p, now }: { p: RadarPool; now: number }) {
   const flags = quickFlags(p, now)
   const up = (p.change1h ?? 0) >= 0
   return (
     <Pressable
-      onPress={() => router.push({ pathname: '/token/[mint]', params: { mint: p.mint, pool: p.pool } })}
-      style={({ pressed }) => [t.card, { gap: 8, opacity: pressed ? 0.7 : 1 }]}
+      onPress={() => openToken(p)}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${p.symbol}`}
+      style={({ pressed }) => [
+        t.card,
+        { marginTop: 12, gap: 8, borderWidth: 1, borderColor: '#1f3a33', opacity: pressed ? 0.8 : 1 },
+      ]}
+    >
+      <View style={[t.row, { justifyContent: 'space-between', gap: 8 }]}>
+        <Text style={[t.h2, { fontSize: 17, flexShrink: 1 }]} numberOfLines={1}>
+          {p.symbol} <Text style={[t.dim, { fontSize: 12 }]}>{p.tokenName}</Text>
+        </Text>
+        <Text style={[t.monoBold, { fontSize: 14, color: up ? colors.ok : colors.danger }]}>{pct(p.change1h)}</Text>
+      </View>
+      <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>
+        {price(p.priceUsd)} · LP {usd(p.liquidityUsd)} · {age(p.createdAt != null ? now - p.createdAt : null)} ·{' '}
+        {p.buyers1h}/{p.sellers1h} buyers/sellers
+      </Text>
+      <View style={[t.row, { justifyContent: 'space-between', gap: 8 }]}>
+        <Text
+          style={[t.mono, { fontSize: 11, color: flags.length ? colors.cautionText : colors.textFaint, flexShrink: 1 }]}
+        >
+          {flags.length ? flags.map((f) => f.label).join(' · ') : 'no quick flags'}
+        </Text>
+        <View style={[t.row, { gap: 4 }]}>
+          <Text style={{ color: colors.accent, fontFamily: fonts.semibold, fontSize: 13 }}>Full scan</Text>
+          <ArrowRight size={14} color={colors.accent} strokeWidth={2} />
+        </View>
+      </View>
+    </Pressable>
+  )
+}
+
+function PoolRow({ p, now }: { p: RadarPool; now: number }) {
+  const flags = quickFlags(p, now)
+  const status = worstStatus(flags.map((f) => f.status))
+  const up = (p.change1h ?? 0) >= 0
+  return (
+    <Pressable
+      onPress={() => openToken(p)}
       accessibilityRole="button"
       accessibilityLabel={`${p.symbol}, scan`}
+      style={({ pressed }) => [
+        t.row,
+        {
+          gap: 12,
+          paddingVertical: 10,
+          paddingHorizontal: 12,
+          borderRadius: 14,
+          backgroundColor: colors.card,
+          opacity: pressed ? 0.75 : 1,
+        },
+      ]}
     >
-      <View style={[t.row, { gap: 10 }]}>
-        {p.imageUrl ? (
-          <Image source={{ uri: p.imageUrl }} style={{ width: 36, height: 36, borderRadius: 18 }} />
-        ) : (
-          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.cardBorder }} />
-        )}
-        <View style={{ flex: 1 }}>
-          <Text style={t.h2} numberOfLines={1}>
-            {p.symbol} <Text style={t.dim}>{p.tokenName}</Text>
+      <View style={{ width: 4, height: 34, borderRadius: 4, backgroundColor: statusColor[status] }} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[t.h2]} numberOfLines={1}>
+          {p.symbol}{' '}
+          <Text style={[t.mono, { fontSize: 11, color: colors.textFaint }]}>
+            · {age(p.createdAt != null ? now - p.createdAt : null)}
           </Text>
-          <Text style={t.dim}>
-            {price(p.priceUsd)} · liq {usd(p.liquidityUsd)} · {age(p.createdAt != null ? now - p.createdAt : null)}
-          </Text>
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={{ color: up ? colors.ok : colors.danger, fontWeight: '700' }}>{pct(p.change1h)}</Text>
-          <Text style={t.dim}>1h</Text>
-        </View>
-      </View>
-      <View style={[t.row, { gap: 6, flexWrap: 'wrap' }]}>
-        <Text style={[t.dim, { fontSize: 12 }]}>
-          1h: {p.buyers1h} buyers · {p.sellers1h} sellers · vol {usd(p.volume1h)}
         </Text>
-        {flags.map((f) => (
-          <FlagPill key={f.label} label={f.label} status={f.status} />
-        ))}
+        <Text
+          style={[t.mono, { fontSize: 11, color: status === 'ok' ? colors.textDim : statusColor[status] }]}
+          numberOfLines={1}
+        >
+          {flags.length ? flags[0].label + ' · ' : ''}LP {usd(p.liquidityUsd)} · {p.buyers1h}/{p.sellers1h}
+        </Text>
       </View>
+      <Text style={[t.monoBold, { fontSize: 14, color: up ? colors.ok : colors.danger }]}>{pct(p.change1h)}</Text>
     </Pressable>
   )
 }
