@@ -19,23 +19,19 @@ import { Attribution } from '@/components/attribution'
 import { RadarScope } from '@/components/radar-scope'
 import { LiveBadge, ScreenHeader, SectionLabel, TAB_BAR_SPACE } from '@/components/ui'
 import { colors, fonts, radius, statusColor, t } from '@/constants/theme'
-import { fetchRadar, type RadarPool } from '@/lib/coingecko'
+import { fetchRadar, type RadarFeed, type RadarPool } from '@/lib/coingecko'
 import { age, pct, price, usd } from '@/lib/format'
 import { worstStatus } from '@/lib/radar-layout'
-import { THRESHOLDS, quickFlags } from '@/lib/scan'
+import { quickFlags } from '@/lib/scan'
 import { extractMint } from '@/lib/scan-input'
 
-type Filter = 'trending' | 'new' | 'gt' | 'thin'
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: 'trending', label: 'Trending' },
-  { key: 'new', label: 'New' },
-  { key: 'gt', label: 'GT 75+' },
-  { key: 'thin', label: 'Thin LP' },
+type Filter = RadarFeed
+const FILTERS: { key: Filter; label: string; note: string }[] = [
+  { key: 'trending', label: 'Trending', note: 'CoinGecko screener · sorted by 1-hour trending' },
+  { key: 'new', label: 'New', note: 'CoinGecko screener · pools under 24 hours old, trending first' },
+  { key: 'gt', label: 'GT 75+', note: 'CoinGecko screener · GT Score 75 or more (pool, trading, age, info, holders)' },
+  { key: 'social', label: 'Socials', note: 'CoinGecko screener · tokens with a website or social account listed' },
 ]
-const FILTER_NOTE: Partial<Record<Filter, string>> = {
-  gt: 'Trending pools with a CoinGecko GT Score of 75 or more (pool, trading, age, info, holders).',
-  thin: 'New pools with under $50K of liquidity: prices move a lot on small trades.',
-}
 
 const openToken = (p: RadarPool) => router.push({ pathname: '/token/[mint]', params: { mint: p.mint, pool: p.pool } })
 
@@ -43,12 +39,10 @@ export default function RadarScreen() {
   const { width } = useWindowDimensions()
   const [filter, setFilter] = useState<Filter>('trending')
   const [selected, setSelected] = useState<string | null>(null)
-  const feed = filter === 'thin' ? 'new' : filter
-  const q = useQuery({ queryKey: ['radar', feed], queryFn: () => fetchRadar(feed), refetchInterval: 60_000 })
+  const q = useQuery({ queryKey: ['radar', filter], queryFn: () => fetchRadar(filter), refetchInterval: 60_000 })
   const now = Math.floor(q.dataUpdatedAt / 1000)
-  const pools = (q.data ?? []).filter(
-    (p) => filter !== 'thin' || (p.liquidityUsd != null && p.liquidityUsd < THRESHOLDS.liquidity.caution),
-  )
+  const pools = q.data ?? []
+  const note = FILTERS.find((f) => f.key === filter)?.note
   const sel = pools.find((p) => p.pool === selected) ?? null
   const scopeSize = Math.min(width - 40, 340)
 
@@ -116,9 +110,7 @@ export default function RadarScreen() {
         })}
       </View>
 
-      {FILTER_NOTE[filter] ? (
-        <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 8 }]}>{FILTER_NOTE[filter]}</Text>
-      ) : null}
+      {note ? <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 8 }]}>{note}</Text> : null}
 
       <ScanBar />
       <SectionLabel right={`${pools.length} pools`}>POOLS</SectionLabel>

@@ -98,18 +98,26 @@ export function parseRadarPools(json: any): RadarPool[] {
   return out
 }
 
-export type RadarFeed = 'trending' | 'new' | 'gt'
+export type RadarFeed = 'trending' | 'new' | 'gt' | 'social'
+
+/** Every radar view is a CoinGecko pool-screener (megafilter) query; the backend pins the network to Solana. */
+export const RADAR_QUERIES: Record<RadarFeed, Record<string, string>> = {
+  trending: { sort: 'h1_trending' },
+  new: { sort: 'h1_trending', pool_created_hour_max: '24' },
+  gt: { sort: 'h1_trending', checks: 'good_gt_score' },
+  social: { sort: 'h1_trending', checks: 'has_social' },
+}
 
 export async function fetchRadar(feed: RadarFeed): Promise<RadarPool[]> {
-  if (feed === 'gt') {
-    // CoinGecko's pool screener: trending Solana pools whose GT Score is at least 75 (the backend pins the network).
-    const query = { checks: 'good_gt_score', sort: 'h1_trending', include: 'base_token' }
-    return parseRadarPools(await get('/pools/megafilter', query, false))
+  try {
+    return parseRadarPools(await get('/pools/megafilter', { ...RADAR_QUERIES[feed], include: 'base_token' }, false))
+  } catch (e) {
+    // Older backend or keyless mode without the screener: the plain trending / new lists still work.
+    if (feed === 'trending')
+      return parseRadarPools(await get('/trending_pools', { include: 'base_token', duration: '1h' }))
+    if (feed === 'new') return parseRadarPools(await get('/new_pools', { include: 'base_token' }))
+    throw e
   }
-  const path = feed === 'trending' ? '/trending_pools' : '/new_pools'
-  const query: Record<string, string> = { include: 'base_token' }
-  if (feed === 'trending') query.duration = '1h'
-  return parseRadarPools(await get(path, query))
 }
 
 // ---------------------------------------------------------------- token info (security, holders)
