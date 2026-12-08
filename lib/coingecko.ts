@@ -60,6 +60,8 @@ export interface RadarPool {
   sells1h: number
   buyers1h: number
   sellers1h: number
+  /** Exact CoinGecko GT Score, filled in only when a GT filter is on. */
+  gtScore?: number | null
 }
 
 export function parseRadarPools(json: any): RadarPool[] {
@@ -98,26 +100,56 @@ export function parseRadarPools(json: any): RadarPool[] {
   return out
 }
 
-export type RadarFeed = 'trending' | 'new' | 'gt' | 'social'
+/** Radar filters; any combination. With none, the radar shows CoinGecko's 1-hour trending Solana pools. */
+export type RadarFilter = 'new' | 'gt75' | 'gt90' | 'social'
 
-/** Every radar view is a CoinGecko pool-screener (megafilter) query; the backend pins the network to Solana. */
-export const RADAR_QUERIES: Record<RadarFeed, Record<string, string>> = {
-  trending: { sort: 'h1_trending' },
-  new: { sort: 'h1_trending', pool_created_hour_max: '24' },
-  gt: { sort: 'h1_trending', checks: 'good_gt_score' },
-  social: { sort: 'h1_trending', checks: 'has_social' },
+/** The CoinGecko pool-screener (megafilter) query for a set of filters; the backend pins the network to Solana. */
+export function radarQuery(filters: RadarFilter[]): Record<string, string> {
+  const q: Record<string, string> = { sort: 'h1_trending', include: 'base_token' }
+  const checks: string[] = []
+  // The screener's own GT filter is "75 or more"; 90+ narrows that list further with each token's exact score.
+  if (filters.includes('gt75') || filters.includes('gt90')) checks.push('good_gt_score')
+  if (filters.includes('social')) checks.push('has_social')
+  if (checks.length) q.checks = checks.join(',')
+  if (filters.includes('new')) q.pool_created_hour_max = '24'
+  return q
 }
 
-export async function fetchRadar(feed: RadarFeed): Promise<RadarPool[]> {
+/** Runs async work over items with a small concurrency limit (keeps bursts of requests polite). */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length)
+  let i = 0
+  const worker = async () => {
+    while (i < items.length) {
+      const k = i++
+      out[k] = await fn(items[k])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return out
+}
+
+export async function fetchRadar(filters: RadarFilter[]): Promise<RadarPool[]> {
+  let pools: RadarPool[]
   try {
-    return parseRadarPools(await get('/pools/megafilter', { ...RADAR_QUERIES[feed], include: 'base_token' }, false))
+    pools = parseRadarPools(await get('/pools/megafilter', radarQuery(filters), false))
   } catch (e) {
     // Older backend or keyless mode without the screener: the plain trending / new lists still work.
-    if (feed === 'trending')
-      return parseRadarPools(await get('/trending_pools', { include: 'base_token', duration: '1h' }))
-    if (feed === 'new') return parseRadarPools(await get('/new_pools', { include: 'base_token' }))
-    throw e
+    const plain = filters.filter((f) => f !== 'new').length === 0
+    if (!plain) throw e
+    pools = filters.includes('new')
+      ? parseRadarPools(await get('/new_pools', { include: 'base_token' }))
+      : parseRadarPools(await get('/trending_pools', { include: 'base_token', duration: '1h' }))
   }
+  if (!filters.includes('gt75') && !filters.includes('gt90')) return pools
+  // Add each token's exact GT Score (token info is cached by the backend), and apply 90+ when asked.
+  const scores = await mapLimit(pools, 4, (p) =>
+    fetchTokenInfo(p.mint)
+      .then((i) => i.gtScore)
+      .catch(() => null),
+  )
+  const scored = pools.map((p, k) => ({ ...p, gtScore: scores[k] }))
+  return filters.includes('gt90') ? scored.filter((p) => (p.gtScore ?? 0) >= 90) : scored
 }
 
 // ---------------------------------------------------------------- token info (security, holders)

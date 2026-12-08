@@ -19,30 +19,41 @@ import { Attribution } from '@/components/attribution'
 import { RadarScope } from '@/components/radar-scope'
 import { LiveBadge, ScreenHeader, SectionLabel, TAB_BAR_SPACE } from '@/components/ui'
 import { colors, fonts, radius, statusColor, t } from '@/constants/theme'
-import { fetchRadar, type RadarFeed, type RadarPool } from '@/lib/coingecko'
+import { fetchRadar, type RadarFilter, type RadarPool } from '@/lib/coingecko'
 import { age, pct, price, usd } from '@/lib/format'
 import { worstStatus } from '@/lib/radar-layout'
 import { quickFlags } from '@/lib/scan'
 import { extractMint } from '@/lib/scan-input'
 
-type Filter = RadarFeed
-const FILTERS: { key: Filter; label: string; note: string }[] = [
-  { key: 'trending', label: 'Trending', note: 'CoinGecko screener · sorted by 1-hour trending' },
-  { key: 'new', label: 'New', note: 'CoinGecko screener · pools under 24 hours old, trending first' },
-  { key: 'gt', label: 'GT 75+', note: 'CoinGecko screener · GT Score 75 or more (pool, trading, age, info, holders)' },
-  { key: 'social', label: 'Socials', note: 'CoinGecko screener · tokens with a website or social account listed' },
+const FILTERS: { key: RadarFilter; label: string; note: string }[] = [
+  { key: 'new', label: 'New', note: 'under 24h old' },
+  { key: 'gt75', label: 'GT 75+', note: 'GT Score 75+' },
+  { key: 'gt90', label: 'GT 90+', note: 'GT Score 90+' },
+  { key: 'social', label: 'Socials', note: 'website or socials listed' },
 ]
+
+/** Toggle a filter; the two GT levels exclude each other. */
+const toggle = (cur: RadarFilter[], f: RadarFilter): RadarFilter[] => {
+  if (cur.includes(f)) return cur.filter((x) => x !== f)
+  const other = f === 'gt75' ? 'gt90' : f === 'gt90' ? 'gt75' : null
+  return [...cur.filter((x) => x !== other), f]
+}
 
 const openToken = (p: RadarPool) => router.push({ pathname: '/token/[mint]', params: { mint: p.mint, pool: p.pool } })
 
 export default function RadarScreen() {
   const { width } = useWindowDimensions()
-  const [filter, setFilter] = useState<Filter>('trending')
+  const [filters, setFilters] = useState<RadarFilter[]>([])
   const [selected, setSelected] = useState<string | null>(null)
-  const q = useQuery({ queryKey: ['radar', filter], queryFn: () => fetchRadar(filter), refetchInterval: 60_000 })
+  const q = useQuery({
+    queryKey: ['radar', [...filters].sort().join(',')],
+    queryFn: () => fetchRadar(filters),
+    refetchInterval: 60_000,
+  })
   const now = Math.floor(q.dataUpdatedAt / 1000)
   const pools = q.data ?? []
-  const note = FILTERS.find((f) => f.key === filter)?.note
+  const active = FILTERS.filter((f) => filters.includes(f.key))
+  const note = `CoinGecko screener · 1h trending${active.length ? ' · ' + active.map((f) => f.note).join(' · ') : ''}`
   const sel = pools.find((p) => p.pool === selected) ?? null
   const scopeSize = Math.min(width - 40, 340)
 
@@ -75,16 +86,17 @@ export default function RadarScreen() {
 
       <View style={[t.row, { gap: 6, paddingTop: 14 }]}>
         {FILTERS.map((f) => {
-          const on = filter === f.key
+          const on = filters.includes(f.key)
           return (
             <Pressable
               key={f.key}
               onPress={() => {
-                setFilter(f.key)
+                Haptics.selectionAsync().catch(() => {})
+                setFilters((cur) => toggle(cur, f.key))
                 setSelected(null)
               }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on }}
               style={{
                 flex: 1,
                 height: 36,
@@ -258,6 +270,7 @@ function Preview({ p, now }: { p: RadarPool; now: number }) {
         <Text style={[t.monoBold, { fontSize: 14, color: up ? colors.ok : colors.danger }]}>{pct(p.change1h)}</Text>
       </View>
       <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>
+        {p.gtScore != null ? `GT ${Math.round(p.gtScore)} · ` : ''}
         {price(p.priceUsd)} · LP {usd(p.liquidityUsd)} · {age(p.createdAt != null ? now - p.createdAt : null)} ·{' '}
         {p.buyers1h}/{p.sellers1h} buyers/sellers
       </Text>
@@ -309,6 +322,7 @@ function PoolRow({ p, now }: { p: RadarPool; now: number }) {
           style={[t.mono, { fontSize: 11, color: status === 'ok' ? colors.textDim : statusColor[status] }]}
           numberOfLines={1}
         >
+          {p.gtScore != null ? `GT ${Math.round(p.gtScore)} · ` : ''}
           {flags.length ? flags[0].label + ' · ' : ''}LP {usd(p.liquidityUsd)} · {p.buyers1h}/{p.sellers1h}
         </Text>
       </View>
