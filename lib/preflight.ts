@@ -26,33 +26,52 @@ const worse = (a: Status, b: Status): Status => {
   return rank[a] <= rank[b] ? a : b
 }
 
-export function preflightCells(signals: Signal[]): Cell[] {
+/**
+ * Everything a token's creator (or another authority) can still do to holders, in one cell: print more,
+ * freeze wallets, take tokens, charge or switch on fees, run transfer code, pause or lock transfers.
+ * Short names for the cell, worst first; the full wording stays in the evidence list.
+ */
+const CONTROL_LABEL: Record<string, (s: Signal) => string> = {
+  nonTransferable: () => 'LOCKED',
+  defaultFrozen: () => 'FROZEN',
+  paused: () => 'PAUSED',
+  delegate: () => 'DELEGATE',
+  transferFee: (s) => `FEE ${s.value}`,
+  mint: () => 'MINT',
+  freeze: () => 'FREEZE',
+  transferHook: () => 'HOOK',
+  pausable: () => 'PAUSABLE',
+  feeAuthority: () => 'FEE SWITCH',
+  hookAuthority: () => 'HOOK SWITCH',
+}
+
+function controlsCell(signals: Signal[]): Cell {
+  const NONE: Cell = { key: 'authority', label: 'Controls', value: NO_DATA, status: 'unknown' }
   const mint = pick(signals, 'mint')
   const freeze = pick(signals, 'freeze')
-  let authority: Cell
-  if (!mint && !freeze) authority = { key: 'authority', label: 'Authority', value: NO_DATA, status: 'unknown' }
-  else {
-    const st = [mint?.status, freeze?.status].filter((x): x is Status => !!x)
-    const known: Status[] = st.filter((x) => x !== 'unknown')
-    if (!known.length) authority = { key: 'authority', label: 'Authority', value: NO_DATA, status: 'unknown' }
-    else {
-      const status = known.reduce(worse)
-      const active = [mint?.status === 'danger' ? 'MINT' : '', freeze?.status === 'danger' ? 'FREEZE' : ''].filter(
-        Boolean,
-      )
-      authority = {
-        key: 'authority',
-        label: 'Authority',
-        value: active.length ? `${active.join('+')} ON` : known.length < st.length ? 'PARTIAL' : 'REVOKED',
-        status: status === 'ok' && known.length < st.length ? 'caution' : status,
-      }
+  const base = [mint, freeze].filter((x): x is Signal => !!x)
+  const known = base.filter((x) => x.status !== 'unknown')
+  const active = Object.keys(CONTROL_LABEL)
+    .map((k) => pick(signals, k))
+    .filter((x): x is Signal => !!x && (x.status === 'danger' || x.status === 'caution'))
+    .sort((a, b) => (a.status === 'danger' ? 0 : 1) - (b.status === 'danger' ? 0 : 1))
+  if (active.length) {
+    const names = active.map((x) => CONTROL_LABEL[x.key](x))
+    return {
+      key: 'authority',
+      label: 'Controls',
+      value: names.length > 2 ? `${names.slice(0, 2).join('+')} +${names.length - 2}` : names.join('+'),
+      status: active.some((x) => x.status === 'danger') ? 'danger' : 'caution',
     }
   }
+  if (!known.length) return NONE
+  // Mint and freeze both revoked and no other control found: nobody can interfere.
+  if (known.length === 2) return { key: 'authority', label: 'Controls', value: 'NONE', status: 'ok' }
+  return { key: 'authority', label: 'Controls', value: 'PARTIAL', status: 'caution' }
+}
 
-  const honeypot = pick(signals, 'honeypot')
-  if (honeypot?.status === 'danger')
-    authority = { key: 'authority', label: 'Authority', value: 'HONEYPOT', status: 'danger' }
-
+export function preflightCells(signals: Signal[]): Cell[] {
+  const authority = controlsCell(signals)
   return [
     authority,
     cell('holders', 'Top 10', pick(signals, 'top10')),

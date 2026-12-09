@@ -43,7 +43,6 @@ const PHRASES: [string, Phrase][] = [
     'transferFee',
     (s) => ({ big: s.value, text: 'fee is taken on every buy, sell and transfer.', bar: pctOf(s.value) }),
   ],
-  ['copycat', () => ({ big: 'Same name', text: 'as other tokens: check you have the right address.', bar: null })],
   ['sells', (s) => ({ big: s.value, text: 'recent trades were sales: hardly anyone is selling.', bar: null })],
   ['mint', () => ({ big: 'Mintable', text: 'someone can still print more of this token.', bar: null })],
   ['freeze', () => ({ big: 'Freezable', text: 'someone can freeze holders’ tokens.', bar: null })],
@@ -77,13 +76,14 @@ const PHRASES: [string, Phrase][] = [
       bar: Number(s.value.replace('/100', '')) || null,
     }),
   ],
+  ['copycat', () => ({ big: 'Same name', text: 'as other tokens: check you have the right address.', bar: null })],
 ]
 
 export function mainFinding(scan: Scan): MainFinding | null {
   if (!scan.signals.length) return null
   for (const level of ['danger', 'caution'] as Status[]) {
     for (const [key, phrase] of PHRASES) {
-      const s = scan.signals.find((x) => x.key === key && x.status === level)
+      const s = scan.signals.find((x) => x.key === key && x.status === level && !x.context)
       if (s) return { status: level, ...phrase(s), detail: s.detail, source: s.source }
     }
   }

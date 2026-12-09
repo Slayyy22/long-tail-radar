@@ -51,16 +51,19 @@ describe('buildScan', () => {
     expect(s.signals.find((x) => x.key === 'liquidity')).toMatchObject({ status: 'ok', value: '$900.0K' })
   })
 
-  it('flags active authorities, concentration, thin and new liquidity, worst first', () => {
+  it('flags active authorities, concentration and thin liquidity; a young pool and low score are context', () => {
     const s = buildScan({
       info: info({ mintAuthority: 'yes', freezeAuthority: 'yes', top10Pct: 72, gtScore: 12 }),
       pools: [{ ...pool, liquidityUsd: 4000, createdAt: NOW - 600 }],
       trades: [],
       now: NOW,
     })
-    expect(s.danger).toBe(6)
-    expect(s.headline).toBe('6 red flags')
-    expect(s.signals.slice(0, 6).every((x) => x.status === 'danger')).toBe(true)
+    expect(s.danger).toBe(4)
+    expect(s.caution).toBe(0)
+    expect(s.headline).toBe('4 red flags')
+    expect(s.signals.slice(0, 4).every((x) => x.status === 'danger')).toBe(true)
+    expect(s.signals.find((x) => x.key === 'age')).toMatchObject({ status: 'caution', context: true })
+    expect(s.signals.find((x) => x.key === 'gt')).toMatchObject({ status: 'caution', context: true })
   })
 
   it('reports creator holdings and creator selling from trades', () => {

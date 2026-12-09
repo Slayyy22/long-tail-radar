@@ -39,7 +39,10 @@ export const RULES = {
   /** ...and at least this much sold in USD, or this share of pool liquidity, whichever is larger. */
   sellMinUsd: 1000,
   sellMinShareOfLiquidity: 0.02,
-  cooldownS: { CREATOR_SOLD: 0, LIQUIDITY_DROP: 3600, SELL_PRESSURE: 1800 } as Record<AlertKind, number>,
+  /** Creator sales below this are dust (fees, tests) and not worth a push. */
+  creatorMinUsd: 100,
+  // At most one creator-sold push per 10 minutes: a creator selling in many small pieces is one story.
+  cooldownS: { CREATOR_SOLD: 600, LIQUIDITY_DROP: 3600, SELL_PRESSURE: 1800 } as Record<AlertKind, number>,
 }
 
 /**
@@ -89,7 +92,7 @@ export function evaluate(state: WatchState, trades: Trade[], reserveIn: number |
   // 1. The creator's wallet sold. One alert per run, summing all of its fresh sells.
   if (state.dev) {
     const sold = fresh.filter((t) => t.kind === "sell" && t.wallet === state.dev)
-    if (sold.length && !muted("CREATOR_SOLD")) {
+    if (sold.length && sold.reduce((x, t) => x + t.usd, 0) >= RULES.creatorMinUsd && !muted("CREATOR_SOLD")) {
       const total = sold.reduce((s, t) => s + t.usd, 0)
       raise({
         kind: "CREATOR_SOLD",

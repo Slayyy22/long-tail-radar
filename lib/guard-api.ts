@@ -56,7 +56,7 @@ export const sendTestAlert = (pushToken: string) =>
 
 /** What each alert means, shown in the app next to the rules. */
 export const GUARD_RULES = [
-  { kind: 'CREATOR_SOLD', text: 'The wallet that created the token sells' },
+  { kind: 'CREATOR_SOLD', text: 'The wallet that created the token sells $100 or more (one push per 10 minutes)' },
   { kind: 'LIQUIDITY_DROP', text: 'Pool liquidity falls 40% or more' },
   { kind: 'SELL_PRESSURE', text: 'Selling outweighs buying 3 to 1 within 10 minutes' },
 ] as const

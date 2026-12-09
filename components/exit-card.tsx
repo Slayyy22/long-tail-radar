@@ -1,10 +1,9 @@
 import { Text, View } from 'react-native'
 import { colors, fonts, statusColor, t } from '@/constants/theme'
-import { EXIT_THRESHOLDS, ROUND_TRIP_SOL, type ExitCheck } from '@/lib/exit'
+import { EXIT_THRESHOLDS, impactLevel, ROUND_TRIP_SOL, type ExitCheck } from '@/lib/exit'
 import type { Status } from '@/lib/scan'
 
-const impactStatus = (p: number | null): Status =>
-  p == null ? 'unknown' : p >= 10 ? 'danger' : p >= 3 ? 'caution' : 'ok'
+const impactStatus = (p: number | null): Status => impactLevel(p)
 
 /** What getting out would cost right now, from live Jupiter quotes. */
 export function ExitCard({ e, loading }: { e: ExitCheck | null; loading: boolean }) {

@@ -84,3 +84,7 @@ export async function exitCheck(
 }
 
 export const EXIT_THRESHOLDS = { caution: -5, danger: -15 } // round-trip loss in percent
+/** Price impact of a single trade, in percent: one scale for the exit check and the buy/sell cards. */
+export const IMPACT_THRESHOLDS = { caution: 3, danger: 10 }
+export const impactLevel = (p: number | null): 'ok' | 'caution' | 'danger' | 'unknown' =>
+  p == null ? 'unknown' : p >= IMPACT_THRESHOLDS.danger ? 'danger' : p >= IMPACT_THRESHOLDS.caution ? 'caution' : 'ok'

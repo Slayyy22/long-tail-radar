@@ -1,5 +1,4 @@
-import { BOT_THRESHOLDS, type BotActivity } from '@/lib/bot-activity'
-import type { Scan, Signal, Status } from '@/lib/scan'
+import { isFlag, type Scan, type Signal, type Status } from '@/lib/scan'
 
 /**
  * The Summary tab: the scan retold in plain words for someone new to crypto.
@@ -159,13 +158,14 @@ const UNKNOWN: Record<string, string> = {
 
 const order: Record<Status, number> = { danger: 0, caution: 1, ok: 2, unknown: 3 }
 
-export function buildSummary(scan: Scan, bots: BotActivity | null): Summary {
+export function buildSummary(scan: Scan): Summary {
   const concerns: SummaryPoint[] = []
   const goodSigns: string[] = []
   const unknowns: string[] = []
 
   for (const s of scan.signals) {
-    if (s.status === 'danger' || s.status === 'caution') {
+    if (s.context && (s.status === 'danger' || s.status === 'caution')) continue
+    if (isFlag(s)) {
       const ex = CONCERN[s.key]
       if (ex) concerns.push({ key: s.key, status: s.status, ...ex(s) })
     } else if (s.status === 'ok') {
@@ -174,18 +174,6 @@ export function buildSummary(scan: Scan, bots: BotActivity | null): Summary {
     } else if (UNKNOWN[s.key]) unknowns.push(UNKNOWN[s.key])
   }
 
-  // Bot activity adds one plain point when the pattern is strong and the scan did not already say it.
-  if (bots && (bots.status === 'danger' || bots.status === 'caution') && !concerns.some((c) => c.key === 'wash')) {
-    concerns.push({
-      key: 'bots',
-      status: bots.status,
-      title: 'Busy, but from few wallets',
-      text:
-        bots.top5Share >= BOT_THRESHOLDS.top5Share.caution
-          ? `Just 5 wallets made ${Math.round(bots.top5Share * 100)}% of the last ${bots.trades} trades. The activity may look much bigger than real interest.`
-          : `${Math.round(bots.repeatedSizeShare * 100)}% of the last ${bots.trades} trades repeat the exact same dollar size, which is how automated trading usually looks.`,
-    })
-  }
   concerns.sort((a, b) => order[a.status] - order[b.status])
 
   const red = concerns.filter((c) => c.status === 'danger').length

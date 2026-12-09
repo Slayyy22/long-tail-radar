@@ -1,8 +1,8 @@
 /** One-line, plain-language explanations for the Pre-Flight cells, for people new to crypto. */
 export const EXPLAIN: Record<string, { title: string; text: string }> = {
   authority: {
-    title: 'Authority',
-    text: 'Whether anyone still has special powers over the token: printing more, freezing wallets, taking tokens, charging fees or pausing trading. "Revoked" means nobody can.',
+    title: 'Controls',
+    text: 'Special powers someone still has over this token: printing more (MINT), freezing wallets (FREEZE), taking tokens from any wallet (DELEGATE), charging a fee on every transfer (FEE), running code on transfers (HOOK) or pausing trading (PAUSED / PAUSABLE). "NONE" means nobody can.',
   },
   holders: {
     title: 'Top 10',

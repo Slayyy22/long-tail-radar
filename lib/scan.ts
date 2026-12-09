@@ -7,6 +7,7 @@ import type { MintAccount } from '@/lib/mint-account'
 import { EXIT_THRESHOLDS, ROUND_TRIP_SOL, type ExitCheck } from '@/lib/exit'
 import type { EarlyResult } from '@/lib/early'
 import { nameRole, type NameVerdict } from '@/lib/copycat'
+import type { BotActivity } from '@/lib/bot-activity'
 import { age, usd } from '@/lib/format'
 
 export type Status = 'ok' | 'caution' | 'danger' | 'unknown'
@@ -18,7 +19,18 @@ export interface Signal {
   value: string
   detail: string
   source: string
+  /**
+   * Context, not a flag: facts that are true of almost every new token (young pool, low GT score, early
+   * buyers taking profit…). Shown in the evidence list, never counted in "N flags" or used as the main finding.
+   */
+  context?: boolean
 }
+
+/** Signals that describe the token's stage rather than a specific risk. */
+export const CONTEXT_KEYS = new Set(['age', 'gt', 'holderPnl', 'early', 'flow', 'fdvLp', 'launchpad', 'metadata'])
+
+/** The signals that count as flags: one source for the badge, the counts row, the summary and the main finding. */
+export const isFlag = (x: Signal) => !x.context && (x.status === 'danger' || x.status === 'caution')
 
 export interface Scan {
   signals: Signal[]
@@ -161,6 +173,8 @@ export interface ScanInput {
   early?: EarlyResult | null
   /** Other Solana tokens with the same ticker and which one is the likely original; null while unknown. */
   name?: { mint: string; verdict: NameVerdict } | null
+  /** Bot-activity metrics from the same trades (Trading tab); merged into the one "trading pattern" check. */
+  bots?: BotActivity | null
 }
 
 export function buildScan({
@@ -175,6 +189,7 @@ export function buildScan({
   market = null,
   early = null,
   name = null,
+  bots = null,
 }: ScanInput): Scan {
   const s: Signal[] = []
   const add = (x: Signal) => s.push(x)
@@ -395,7 +410,8 @@ export function buildScan({
       key: 'age',
       label: 'Pool age',
       source: SRC_POOLS,
-      status: a < THRESHOLDS.poolAge.danger ? 'danger' : a < THRESHOLDS.poolAge.caution ? 'caution' : 'ok',
+      // A young pool is a stage, not a verdict: amber at most.
+      status: a < THRESHOLDS.poolAge.caution ? 'caution' : 'ok',
       value: age(a),
       detail: `The most liquid pool was created ${age(a)} ago.`,
     })
@@ -411,7 +427,8 @@ export function buildScan({
       key: 'gt',
       label: 'GT score',
       source: SRC_INFO,
-      status: g < THRESHOLDS.gtScore.danger ? 'danger' : g < THRESHOLDS.gtScore.caution ? 'caution' : 'ok',
+      // New tokens nearly always score low (the score rewards age and listings): amber at most.
+      status: g < THRESHOLDS.gtScore.caution ? 'caution' : 'ok',
       value: `${Math.round(g)}/100`,
       detail: `CoinGecko's GeckoTerminal score${parts ? ` (${parts})` : ''}.`,
     })
@@ -437,28 +454,35 @@ export function buildScan({
             : `Only ${sells} of the last ${trades.length} trades (${window}) were sales.`,
       })
     }
-    // Who is trading: many trades from few wallets, or bought ≈ sold over a burst, is how bot volume looks.
+    // Who is trading, one verdict: many trades from few wallets, bought ≈ sold over a burst, the 5 busiest
+    // wallets making most trades, or the same trade size repeating. Bot volume looks like this.
     const wallets = new Set(trades.map((t) => t.wallet).filter(Boolean)).size
-    if (trades.length >= THRESHOLDS.washMinTrades && wallets > 0) {
-      const share = wallets / trades.length
-      const matched = buy > 0 && sell > 0 && Math.abs(buy - sell) / Math.max(buy, sell) < THRESHOLDS.washMatched
-      if (share < THRESHOLDS.washWalletShare || matched)
-        add({
-          key: 'wash',
-          label: 'Trading pattern',
-          source: SRC_TRADES,
-          status: share < THRESHOLDS.washWalletShare && matched ? 'danger' : 'caution',
-          value: `${wallets} wallets · ${trades.length} trades`,
-          detail: [
-            share < THRESHOLDS.washWalletShare
-              ? `${trades.length} trades in ${window} came from only ${wallets} wallets.`
-              : `${trades.length} trades in ${window} from ${wallets} wallets.`,
-            matched ? `Bought (${usd(buy)}) and sold (${usd(sell)}) are nearly equal.` : '',
-            'Bot-driven volume looks like this; real demand may be smaller than the volume suggests.',
-          ]
-            .filter(Boolean)
-            .join(' '),
-        })
+    const enough = trades.length >= THRESHOLDS.washMinTrades && wallets > 0
+    const share = enough ? wallets / trades.length : 1
+    const fewWallets = enough && share < THRESHOLDS.washWalletShare
+    const matched = enough && buy > 0 && sell > 0 && Math.abs(buy - sell) / Math.max(buy, sell) < THRESHOLDS.washMatched
+    const botLevel = bots && (bots.status === 'danger' || bots.status === 'caution') ? bots.status : null
+    if (fewWallets || matched || botLevel) {
+      const status: Status = (fewWallets && matched) || botLevel === 'danger' ? 'danger' : 'caution'
+      add({
+        key: 'wash',
+        label: 'Trading pattern',
+        source: SRC_TRADES,
+        status,
+        value: `${wallets} wallets · ${trades.length} trades`,
+        detail: [
+          fewWallets
+            ? `${trades.length} trades in ${window} came from only ${wallets} wallets.`
+            : `${trades.length} trades in ${window} from ${wallets} wallets.`,
+          matched ? `Bought (${usd(buy)}) and sold (${usd(sell)}) are nearly equal.` : '',
+          bots && botLevel
+            ? `The 5 busiest wallets made ${Math.round(bots.top5Share * 100)}% of the trades; ${Math.round(bots.repeatedSizeShare * 100)}% repeat the same dollar size.`
+            : '',
+          'Bot-driven volume looks like this; real demand may be smaller than the volume suggests.',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      })
     }
     add({
       key: 'flow',
@@ -504,8 +528,9 @@ export function buildScan({
       key: 'copycat',
       label: 'Same name',
       source: SRC_SEARCH,
-      // A checked fact (CoinGecko listing), never a guess: amber at most.
+      // A checked fact (CoinGecko listing), never a guess: amber at most. With no listed namesake it is context.
       status: role === 'original' ? 'ok' : 'caution',
+      context: role === 'unclear',
       value:
         role === 'copy'
           ? 'Not the listed one'
@@ -521,9 +546,10 @@ export function buildScan({
     })
   }
 
+  for (const x of s) if (CONTEXT_KEYS.has(x.key)) x.context = true
   const count = (st: Status) => s.filter((x) => x.status === st).length
-  const danger = count('danger'),
-    caution = count('caution')
+  const danger = s.filter((x) => isFlag(x) && x.status === 'danger').length,
+    caution = s.filter((x) => isFlag(x) && x.status === 'caution').length
   const headline =
     danger + caution === 0
       ? 'No red flags in the checks below'
@@ -572,7 +598,7 @@ export function quickFlags(p: RadarPool, now: number, ignoreAge = false): { labe
   if (ignoreAge) {
     // age left out on purpose
   } else if (p.createdAt != null && now - p.createdAt < THRESHOLDS.poolAge.danger)
-    out.push({ label: 'under 1h old', status: 'danger' })
+    out.push({ label: 'under 1h old', status: 'caution' })
   else if (p.createdAt != null && now - p.createdAt < THRESHOLDS.poolAge.caution)
     out.push({ label: 'new pool', status: 'caution' })
   // Red before amber; within a colour, the order above (most specific first).

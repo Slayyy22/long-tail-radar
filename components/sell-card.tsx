@@ -1,3 +1,4 @@
+import { impactLevel } from '@/lib/exit'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as Haptics from 'expo-haptics'
 import { ArrowRight, Check, ExternalLink } from 'lucide-react-native'
@@ -147,7 +148,16 @@ export function SellCard({ mint, symbol }: { mint: string; symbol: string }) {
               <Text style={[t.monoBold, { fontSize: 15 }]}>≈ {(Number(q.outAmount) / 1e9).toFixed(4)} SOL</Text>
               <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>
                 min {(Number(q.minOutAmount) / 1e9).toFixed(4)} SOL · impact{' '}
-                <Text style={{ color: impact > 3 ? colors.danger : impact > 1 ? colors.caution : colors.textDim }}>
+                <Text
+                  style={{
+                    color:
+                      impactLevel(impact) === 'danger'
+                        ? colors.danger
+                        : impactLevel(impact) === 'caution'
+                          ? colors.caution
+                          : colors.textDim,
+                  }}
+                >
                   {impact.toFixed(2)}%
                 </Text>
                 {q.route.length ? ` · ${q.route.join(' → ')}` : ''}

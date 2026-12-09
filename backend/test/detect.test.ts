@@ -13,6 +13,16 @@ describe("evaluate", () => {
     expect(a.data.usd).toBe(2400)
   })
 
+  it("skips dust creator sales and sends at most one creator push per 10 minutes", () => {
+    expect(evaluate(base, [t(1100, "sell", 40, DEV)], 100_000, 1200).alerts).toHaveLength(0)
+    const first = evaluate(base, [t(1100, "sell", 500, DEV)], 100_000, 1200)
+    expect(first.alerts).toHaveLength(1)
+    const again = evaluate(first.next, [t(1250, "sell", 800, DEV)], 100_000, 1300)
+    expect(again.alerts.some((x) => x.kind === "CREATOR_SOLD")).toBe(false)
+    const later = evaluate(first.next, [t(1850, "sell", 800, DEV)], 100_000, 1900)
+    expect(later.alerts.some((x) => x.kind === "CREATOR_SOLD")).toBe(true)
+  })
+
   it("ignores creator trades already seen in an earlier run", () => {
     const { alerts } = evaluate({ ...base, lastTradeTs: 1200 }, [t(1100, "sell", 1500, DEV)], 100_000, 1300)
     expect(alerts.some((x) => x.kind === "CREATOR_SOLD")).toBe(false)

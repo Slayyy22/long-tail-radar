@@ -18,13 +18,24 @@ describe('preflight cells', () => {
     expect(cells.every((c) => c.value === '—' && c.status === 'unknown')).toBe(true)
   })
 
-  it('combines mint and freeze authority and names the active one', () => {
+  it('puts every control in one cell, worst first', () => {
     const on = preflightCells([sig('mint', 'danger', 'Active'), sig('freeze', 'ok', 'Revoked')])
-    expect(on.find((c) => c.key === 'authority')).toMatchObject({ value: 'MINT ON', status: 'danger' })
+    expect(on.find((c) => c.key === 'authority')).toMatchObject({ label: 'Controls', value: 'MINT', status: 'danger' })
     const off = preflightCells([sig('mint', 'ok'), sig('freeze', 'ok')])
-    expect(off.find((c) => c.key === 'authority')).toMatchObject({ value: 'REVOKED', status: 'ok' })
+    expect(off.find((c) => c.key === 'authority')).toMatchObject({ value: 'NONE', status: 'ok' })
     const half = preflightCells([sig('mint', 'ok'), sig('freeze', 'unknown')])
     expect(half.find((c) => c.key === 'authority')).toMatchObject({ value: 'PARTIAL', status: 'caution' })
+  })
+
+  it('never shows "none" when a Token-2022 control is set', () => {
+    const cells = preflightCells([
+      sig('mint', 'ok'),
+      sig('freeze', 'ok'),
+      sig('pausable', 'caution', 'Yes'),
+      sig('delegate', 'danger', 'Set'),
+      sig('transferFee', 'caution', '5%'),
+    ])
+    expect(cells.find((c) => c.key === 'authority')).toMatchObject({ value: 'DELEGATE+FEE 5% +1', status: 'danger' })
   })
 
   it('never shows unknown as green and puts the worst first', () => {
@@ -45,10 +56,9 @@ describe('preflight cells', () => {
     expect(evidenceTag(sig('top10', 'unknown'))).toBe('unavailable')
   })
 
-  it('raises a sell warning and marks a flagged honeypot in the authority cell', () => {
+  it('raises a sell warning; a honeypot flag is a selling problem, not a control', () => {
     expect(sellWarning([sig('top10', 'danger')])).toBeNull()
     expect(sellWarning([sig('sells', 'danger', '0 of 20'), sig('honeypot', 'ok')])?.key).toBe('sells')
-    const cells = preflightCells([sig('mint', 'ok'), sig('freeze', 'ok'), sig('honeypot', 'danger', 'Flagged')])
-    expect(cells.find((c) => c.key === 'authority')).toMatchObject({ value: 'HONEYPOT', status: 'danger' })
+    expect(sellWarning([sig('honeypot', 'danger', 'Flagged')])?.key).toBe('honeypot')
   })
 })

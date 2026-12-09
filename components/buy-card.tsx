@@ -1,3 +1,4 @@
+import { impactLevel } from '@/lib/exit'
 import * as Haptics from 'expo-haptics'
 import { ArrowRight, Check, ExternalLink } from 'lucide-react-native'
 import { useState } from 'react'
@@ -176,7 +177,16 @@ export function BuyCard({
               <Text style={[t.monoBold, { fontSize: 15 }]}>≈ {out(q)}</Text>
               <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>
                 min {out(q, q.minOutAmount)} at {(DEFAULT_SLIPPAGE_BPS / 100).toFixed(0)}% slippage · impact{' '}
-                <Text style={{ color: impact > 3 ? colors.danger : impact > 1 ? colors.caution : colors.textDim }}>
+                <Text
+                  style={{
+                    color:
+                      impactLevel(impact) === 'danger'
+                        ? colors.danger
+                        : impactLevel(impact) === 'caution'
+                          ? colors.caution
+                          : colors.textDim,
+                  }}
+                >
                   {impact.toFixed(2)}%
                 </Text>
                 {q.route.length ? ` · ${q.route.join(' → ')}` : ''}

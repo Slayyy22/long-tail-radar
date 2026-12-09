@@ -40,6 +40,7 @@ import {
   fetchTrades,
   isMint,
   tickerVerdict,
+  type RadarPool,
 } from '@/lib/coingecko'
 import { holderView } from '@/lib/holders'
 import { fetchMintAccount } from '@/lib/mint-account'
@@ -48,7 +49,7 @@ import { evidenceTag, preflightCells, sellWarning } from '@/lib/preflight'
 import { exitCheck } from '@/lib/exit'
 import { buildShareText } from '@/lib/share'
 import { ExitCard } from '@/components/exit-card'
-import { buildScan } from '@/lib/scan'
+import { buildScan, isFlag } from '@/lib/scan'
 
 export default function TokenScreen() {
   const { mint } = useLocalSearchParams<{ mint: string; pool?: string }>()
@@ -156,7 +157,21 @@ function TokenCase({ mint }: { mint: string }) {
   const tickerSym = info.data?.symbol ?? ''
   const nameCheck = useQuery({
     queryKey: ['ticker', tickerSym.toLowerCase()],
-    queryFn: () => tickerVerdict(tickerSym),
+    // The token itself is always one of the candidates, even if the search misses it.
+    queryFn: () =>
+      tickerVerdict(
+        tickerSym,
+        top
+          ? [
+              {
+                ...top,
+                mint,
+                symbol: tickerSym,
+                coingeckoId: info.data?.coingeckoId ?? null,
+              } as unknown as RadarPool,
+            ]
+          : [],
+      ),
     enabled: tickerSym.length > 0,
     staleTime: 300_000,
   })
@@ -166,6 +181,7 @@ function TokenCase({ mint }: { mint: string }) {
         (pools.data ?? []).map((p) => p.pool),
       )
     : null
+  const bots = botActivity(trades.data ?? [], info.data?.developer ?? null)
   const scan = buildScan({
     info: info.data ?? null,
     pools: pools.data ?? [],
@@ -177,19 +193,19 @@ function TokenCase({ mint }: { mint: string }) {
     market: market.data ?? null,
     early: trades.data ? earlyBuyers(trades.data, top?.createdAt ?? null, info.data?.developer ?? null) : null,
     name: nameCheck.data ? { mint, verdict: nameCheck.data } : null,
+    bots,
   })
   const warning = sellWarning(scan.signals)
-  const bots = botActivity(trades.data ?? [], info.data?.developer ?? null)
   const early = trades.data ? earlyBuyers(trades.data, top?.createdAt ?? null, info.data?.developer ?? null) : null
   const [tab, setTab] = useState<'summary' | 'preflight' | 'bots'>('preflight')
-  const summary = buildSummary(scan, bots)
+  const summary = buildSummary(scan)
   const [explain, setExplain] = useState<string | null>(null)
   const [showClear, setShowClear] = useState(false)
-  const shown = scan.signals.filter((x) => x.key !== 'wash')
+  // Same split as the badge and the summary: flags open, everything else (clear, context, no data) folded.
   const evidence = {
-    concerns: shown.filter((x) => x.status === 'danger' || x.status === 'caution'),
-    rest: shown.filter((x) => x.status !== 'danger' && x.status !== 'caution'),
-    clear: shown.filter((x) => x.status === 'ok').length,
+    concerns: scan.signals.filter(isFlag),
+    rest: scan.signals.filter((x) => !isFlag(x)),
+    clear: scan.signals.filter((x) => x.status === 'ok').length,
   }
   const cells = preflightCells(scan.signals)
   const symbol = info.data?.symbol || top?.name?.split(' / ')[0] || shortAddress(mint)
@@ -205,6 +221,7 @@ function TokenCase({ mint }: { mint: string }) {
     market.isFetched,
     pools.isFetched && (!top || trades.isFetched),
     decimals == null || px == null || !(px > 0) ? info.isFetched && pools.isFetched : exit.isFetched,
+    !tickerSym || nameCheck.isFetched,
   ]
   const stepsDone = steps.filter(Boolean).length
   const scanDone = stepsDone === steps.length
@@ -338,7 +355,8 @@ function TokenCase({ mint }: { mint: string }) {
               market.data?.marketCapUsd != null
                 ? { k: 'MARKET CAP', v: usd(market.data.marketCapUsd) }
                 : { k: 'FDV', v: usd(market.data?.fdvUsd ?? null) },
-              { k: 'LIQUIDITY', v: usd(market.data?.reserveUsd ?? top?.liquidityUsd ?? null) },
+              // Main pool, the same figure as the Liquidity check and the radar.
+              { k: 'LIQUIDITY', v: usd(top?.liquidityUsd || null) },
             ].map((x) => (
               <View
                 key={x.k}
@@ -535,9 +553,7 @@ function TokenCase({ mint }: { mint: string }) {
                 <SectionLabel right="if you sell now">EXIT CHECK</SectionLabel>
                 <ExitCard e={exit.data ?? null} loading={exit.isLoading} />
 
-                <SectionLabel right={`${scan.signals.filter((x) => x.key !== 'wash').length} checks`}>
-                  EVIDENCE
-                </SectionLabel>
+                <SectionLabel right={`${scan.signals.length} checks`}>EVIDENCE</SectionLabel>
                 <View style={{ gap: 8 }}>
                   {evidence.concerns.map((s) => (
                     <EvidenceCard
