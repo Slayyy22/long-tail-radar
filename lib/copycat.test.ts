@@ -20,7 +20,7 @@ describe('copycat check', () => {
   })
 
   it('without a listing, the oldest wins only with a week of head start', () => {
-    const clear = nameVerdict('X', candidates('X', [p('A', 'X', 0), p('B', 'X', 8 * DAY)]))
+    const clear = nameVerdict('X', candidates('X', [p('A', 'X', 0, { liquidityUsd: 50_000 }), p('B', 'X', 8 * DAY)]))
     expect(clear.original?.mint).toBe('A')
     const close = nameVerdict('X', candidates('X', [p('A', 'X', 0), p('B', 'X', 2 * 3600)]))
     expect(close.original).toBeNull()
@@ -32,5 +32,17 @@ describe('copycat check', () => {
     expect(c).toHaveLength(1)
     expect(c[0]).toMatchObject({ createdAt: DAY, liquidityUsd: 90_000 })
     expect(nameRole('A', nameVerdict('X', c))).toBe('unique')
+  })
+
+  it('does not crown a dead namesake from long ago', () => {
+    const v = nameVerdict(
+      'CLOWN',
+      candidates('CLOWN', [
+        p('DEAD', 'CLOWN', 0, { liquidityUsd: 2_000 }),
+        p('HOT', 'CLOWN', 380 * DAY, { liquidityUsd: 133_000 }),
+      ]),
+    )
+    expect(v.original).toBeNull()
+    expect(nameRole('HOT', v)).toBe('unclear')
   })
 })
