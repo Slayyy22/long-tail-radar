@@ -2,7 +2,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Image, Text, View } from 'react-native'
 import { colors, fonts } from '@/constants/theme'
+import { BACKEND_URL } from '@/constants/radar-config'
 import { fetchTokenInfo } from '@/lib/coingecko'
+
+/**
+ * GeckoTerminal's image CDN refuses the phone's default HTTP client, so those logos come through our
+ * backend's /img proxy. Other logos load directly and use the proxy only if the direct load fails.
+ */
+const viaProxy = (u: string) => (BACKEND_URL ? `${BACKEND_URL}/img?u=${encodeURIComponent(u)}` : u)
+const firstTry = (u: string) => (u.startsWith('https://assets.geckoterminal.com/') ? viaProxy(u) : u)
 
 /**
  * A token's logo. Pass `uri` when the list already has it (radar, search); leave it out and the logo is
@@ -28,8 +36,12 @@ export function TokenAvatar({
     retry: false,
   })
   const src = uri === undefined ? (info.data?.imageUrl ?? null) : uri
-  const [failed, setFailed] = useState<string | null>(null)
-  const show = src && failed !== src
+  // Attempts per logo: direct (or proxy for GeckoTerminal), then the proxy, then the letter.
+  const [failed, setFailed] = useState<{ src: string; n: number } | null>(null)
+  const tries = src ? (failed?.src === src ? failed.n : 0) : 0
+  const candidates = src ? [...new Set([firstTry(src), viaProxy(src)])] : []
+  const current = candidates[tries]
+  const show = !!current
   return (
     <View
       style={{
@@ -46,9 +58,9 @@ export function TokenAvatar({
     >
       {show ? (
         <Image
-          source={{ uri: src }}
+          source={{ uri: current }}
           style={{ width: size, height: size }}
-          onError={() => setFailed(src)}
+          onError={() => setFailed({ src: src!, n: tries + 1 })}
           accessibilityIgnoresInvertColors
         />
       ) : (

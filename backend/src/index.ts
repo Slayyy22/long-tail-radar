@@ -2,6 +2,7 @@
 //
 //   GET  /onchain/networks/solana/...          CoinGecko onchain proxy (allow-listed, cached)
 //   GET  /jup/quote, POST /jup/swap               Jupiter swap API (API key server side)
+//   GET  /img?u=<url>                             token logo proxy (CoinGecko image hosts only)
 //   POST /guard/watch      {pushToken, mint, owner?, symbol?}   start watching a token
 //   GET  /guard/watches?pushToken=...           this device's watches and recent alerts
 //   DELETE /guard/watch/:id?pushToken=...       stop watching
@@ -14,6 +15,7 @@ import { handleProxy, type ProxyEnv } from "./proxy"
 import { createWatch, listWatches, stopWatch, runChecks, sendTest, type GuardEnv } from "./guard"
 import { isExpoToken } from "./push"
 import { handleJupiter, type JupiterEnv } from "./jupiter"
+import { handleImage } from "./image"
 
 export interface Env extends GuardEnv, ProxyEnv, JupiterEnv {}
 
@@ -30,6 +32,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   }
   if (p.startsWith("/onchain/") && req.method === "GET") return handleProxy(req, env, ctx)
   if (p.startsWith("/jup/")) return handleJupiter(req, env, ctx)
+  if (p === "/img" && req.method === "GET") return handleImage(req, ctx)
 
   if (p === "/guard/watch" && req.method === "POST") {
     const body = await req.json().catch(() => null)
