@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { onePerToken, radarQuery, type RadarPool } from '@/lib/coingecko'
+import { markSameName, onePerToken, radarQuery, type RadarPool } from '@/lib/coingecko'
 
 describe('radar screener query', () => {
   it('defaults to 1-hour trending', () => {
@@ -35,5 +35,16 @@ describe('radar screener query', () => {
       p('w', '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs', 3_000_000),
     ])
     expect(out.map((x) => x.pool)).toEqual(['a2', 'b1'])
+  })
+
+  it('counts other tokens that reuse the same ticker', () => {
+    const p = (pool: string, mint: string, symbol: string) => ({ pool, mint, symbol, liquidityUsd: 1 }) as RadarPool
+    const out = markSameName([
+      p('1', 'M1', 'RUMORS'),
+      p('2', 'M2', 'rumors '),
+      p('3', 'M1', 'RUMORS'), // a second pool of the same token is not a copycat
+      p('4', 'M3', 'OTHER'),
+    ])
+    expect(out.map((x) => x.sameName)).toEqual([1, 1, 1, 0])
   })
 })

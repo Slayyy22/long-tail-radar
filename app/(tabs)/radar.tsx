@@ -54,6 +54,7 @@ export default function RadarScreen() {
   const pools = q.data ?? []
   const active = FILTERS.filter((f) => filters.includes(f.key))
   const newOnly = filters.includes('new')
+  const gtOn = filters.includes('gt75') || filters.includes('gt90')
   // Exactly what was asked of CoinGecko, so the list is never a mystery.
   const note = [
     'CoinGecko screener · trending 1h',
@@ -132,6 +133,12 @@ export default function RadarScreen() {
       </View>
 
       {note ? <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 8 }]}>{note}</Text> : null}
+      {gtOn && !newOnly ? (
+        <Text style={[t.mono, { fontSize: 10, color: colors.textDim, marginTop: 6, lineHeight: 15 }]}>
+          GT Score rewards age, liquidity and verification, so this mostly lists established small caps. Add New to see
+          young tokens that already score well.
+        </Text>
+      ) : null}
 
       <ScanBar />
       <SectionLabel right={`${pools.length} pools`}>POOLS</SectionLabel>

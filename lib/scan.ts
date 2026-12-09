@@ -523,6 +523,11 @@ export function quickFlags(p: RadarPool, now: number, ignoreAge = false): { labe
   if (p.sellers1h > 0 && p.buyers1h > 0 && p.sellers1h > 2 * p.buyers1h)
     out.push({ label: 'more sellers', status: 'caution' })
   if (p.buyers1h >= 100 && p.sellers1h * 10 < p.buyers1h) out.push({ label: 'almost no sellers', status: 'caution' })
+  if (p.sameName)
+    out.push({
+      label: `same name as ${p.sameName} other token${p.sameName > 1 ? 's' : ''}`,
+      status: 'caution',
+    })
   // Lots of volume from few traders on a small pool: the same wallets trading back and forth.
   if (p.volume1h != null && p.liquidityUsd && p.volume1h > 10 * p.liquidityUsd && p.buyers1h + p.sellers1h < 50)
     out.push({ label: 'volume looks inflated', status: 'caution' })

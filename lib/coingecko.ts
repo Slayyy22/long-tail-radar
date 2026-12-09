@@ -62,6 +62,8 @@ export interface RadarPool {
   sellers1h: number
   /** Exact CoinGecko GT Score, filled in only when a GT filter is on. */
   gtScore?: number | null
+  /** How many other tokens on the screener use the same ticker (copycats share famous names). */
+  sameName?: number
 }
 
 export function parseRadarPools(json: any): RadarPool[] {
@@ -129,6 +131,22 @@ export const NOT_LONG_TAIL = new Set([
  * The screener lists pools, so a token traded on three DEXes appears three times. Keep one row per
  * token, its most liquid pool, in the order the screener ranked the token first; drop non-long-tail mints.
  */
+/**
+ * Count, for each pool, how many *other* tokens in the same screener result carry the same ticker.
+ * Copycat launches reuse a trending name with a new mint; the count makes that visible.
+ */
+export function markSameName(pools: RadarPool[]): RadarPool[] {
+  const mintsByName = new Map<string, Set<string>>()
+  const key = (p: RadarPool) => p.symbol.trim().toLowerCase()
+  for (const p of pools) {
+    if (!key(p)) continue
+    const set = mintsByName.get(key(p)) ?? new Set<string>()
+    set.add(p.mint)
+    mintsByName.set(key(p), set)
+  }
+  return pools.map((p) => ({ ...p, sameName: Math.max(0, (mintsByName.get(key(p))?.size ?? 1) - 1) }))
+}
+
 export function onePerToken(pools: RadarPool[]): RadarPool[] {
   const best = new Map<string, RadarPool>()
   const order: string[] = []
@@ -189,7 +207,7 @@ export async function fetchRadar(filters: RadarFilter[]): Promise<RadarPool[]> {
       ? parseRadarPools(await get('/new_pools', { include: 'base_token' }))
       : parseRadarPools(await get('/trending_pools', { include: 'base_token', duration: '1h' }))
   }
-  pools = onePerToken(pools).slice(0, 24)
+  pools = onePerToken(markSameName(pools)).slice(0, 24)
   if (!filters.includes('gt75') && !filters.includes('gt90')) return pools
   // Add each token's exact GT Score (token info is cached by the backend), and apply 90+ when asked.
   const scores = await mapLimit(pools, 4, (p) =>
