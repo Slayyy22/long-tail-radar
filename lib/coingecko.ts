@@ -62,6 +62,8 @@ export interface RadarPool {
   sellers1h: number
   /** Exact CoinGecko GT Score, filled in only when a GT filter is on. */
   gtScore?: number | null
+  /** CoinGecko coin id of the base token, when listed (e.g. "wormhole-bridged-hype"). */
+  coingeckoId?: string | null
   /** How many other tokens on the screener use the same ticker (copycats share famous names). */
   sameName?: number
 }
@@ -84,6 +86,7 @@ export function parseRadarPools(json: any): RadarPool[] {
       mint,
       symbol: String(t.symbol ?? String(a.name ?? '').split(' / ')[0] ?? ''),
       tokenName: String(t.name ?? ''),
+      coingeckoId: typeof t.coingecko_coin_id === 'string' ? t.coingecko_coin_id : null,
       imageUrl: typeof t.image_url === 'string' && t.image_url.startsWith('https://') ? t.image_url : null,
       priceUsd: num(a.base_token_price_usd),
       liquidityUsd: num(a.reserve_in_usd),
@@ -102,10 +105,35 @@ export function parseRadarPools(json: any): RadarPool[] {
   return out
 }
 
-/** Radar filters; any combination. With none, the radar shows CoinGecko's 1-hour trending Solana pools. */
-export type RadarFilter = 'new' | 'gt75' | 'gt90' | 'social'
+/** What the radar lists: one view at a time. */
+export type RadarMode = 'trending' | 'launched' | 'hot' | 'traded'
+/** Safety filters, any combination. All are CoinGecko screener conditions. */
+export type RadarGuard = 'exit' | 'spread' | 'crowd' | 'twoway'
 
-/** The CoinGecko pool-screener (megafilter) query for a set of filters; the backend pins the network to Solana. */
+/** Screener settings behind each view and filter (also used for the on-screen description). */
+export const RADAR_MODES: Record<RadarMode, { label: string; note: string; query: Record<string, string> }> = {
+  trending: { label: 'Trending', note: 'trending 1h', query: { sort: 'h1_trending' } },
+  launched: {
+    label: 'Just launched',
+    note: 'under 6h old, 50+ trades in the last hour, newest first',
+    query: { sort: 'pool_created_at_desc', pool_created_hour_max: '6', tx_count_min: '50', tx_count_duration: '1h' },
+  },
+  hot: { label: 'Hot now', note: 'trending 5m', query: { sort: 'm5_trending' } },
+  traded: { label: 'Most traded', note: 'by 24h volume', query: { sort: 'h24_volume_usd_desc' } },
+}
+
+export const RADAR_GUARDS: Record<RadarGuard, { label: string; note: string; query: Record<string, string> }> = {
+  exit: { label: 'Easy exit', note: 'liquidity $50K+', query: { reserve_in_usd_min: '50000' } },
+  spread: { label: 'Spread out', note: 'top 10 wallets ≤30%', query: { top_10_holders_percentage_max: '30' } },
+  crowd: { label: 'Real crowd', note: '500+ holders', query: { holder_count_min: '500' } },
+  twoway: {
+    label: 'Two-way',
+    note: '30+ sells in the last hour',
+    query: { sells_min: '30', sells_duration: '1h' },
+  },
+}
+export const ALL_GUARDS = Object.keys(RADAR_GUARDS) as RadarGuard[]
+
 /**
  * The long-tail limits sent with every radar query, so the screener itself drops big caps and pools
  * without a usable reserve (a $0 reserve is usually missing data). Shown on screen as the radar's note.
@@ -126,6 +154,20 @@ export const NOT_LONG_TAIL = new Set([
   'bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1', // bSOL
   '27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4', // JLP
 ])
+
+/**
+ * Bridged, wrapped and staked versions of big coins, and tokenized stocks, recognised by their CoinGecko
+ * coin id or token name (e.g. "wormhole-bridged-hype", "Micron Technology - Backpack Securities").
+ * Their FDV on Solana is only the bridged slice, so the FDV cap alone lets them through.
+ */
+const NOT_LONG_TAIL_NAME = /bridged|wrapped|wormhole|staked|securities|xstock|prestock|tokenized/i
+// Dollar stablecoins: "usd" in the CoinGecko id (jupusd, usd-coin…) or a ticker ending in USD.
+const STABLE = (p: RadarPool) => /usd/i.test(p.coingeckoId ?? '') || /usd[ct]?$/i.test(p.symbol)
+export const isNotLongTail = (p: RadarPool) =>
+  NOT_LONG_TAIL.has(p.mint) ||
+  NOT_LONG_TAIL_NAME.test(p.coingeckoId ?? '') ||
+  NOT_LONG_TAIL_NAME.test(p.tokenName) ||
+  STABLE(p)
 
 /**
  * The screener lists pools, so a token traded on three DEXes appears three times. Keep one row per
@@ -151,7 +193,7 @@ export function onePerToken(pools: RadarPool[]): RadarPool[] {
   const best = new Map<string, RadarPool>()
   const order: string[] = []
   for (const p of pools) {
-    if (NOT_LONG_TAIL.has(p.mint)) continue
+    if (isNotLongTail(p)) continue
     const cur = best.get(p.mint)
     if (!cur) order.push(p.mint)
     if (!cur || (p.liquidityUsd ?? 0) > (cur.liquidityUsd ?? 0)) best.set(p.mint, p)
@@ -159,41 +201,23 @@ export function onePerToken(pools: RadarPool[]): RadarPool[] {
   return order.map((m) => best.get(m)!)
 }
 
-export function radarQuery(filters: RadarFilter[]): Record<string, string> {
+/** The CoinGecko pool-screener (megafilter) query; the backend pins the network to Solana. */
+export function radarQuery(mode: RadarMode, guards: RadarGuard[] = []): Record<string, string> {
   const q: Record<string, string> = {
-    sort: 'h1_trending',
     include: 'base_token',
     fdv_usd_max: String(RADAR_LIMITS.fdvMaxUsd),
     reserve_in_usd_min: String(RADAR_LIMITS.reserveMinUsd),
+    ...RADAR_MODES[mode].query,
   }
-  const checks: string[] = []
-  // The screener's own GT filter is "75 or more"; 90+ narrows that list further with each token's exact score.
-  if (filters.includes('gt75') || filters.includes('gt90')) checks.push('good_gt_score')
-  if (filters.includes('social')) checks.push('has_social')
-  if (checks.length) q.checks = checks.join(',')
-  if (filters.includes('new')) q.pool_created_hour_max = '24'
+  for (const g of guards) Object.assign(q, RADAR_GUARDS[g].query)
   return q
 }
 
-/** Runs async work over items with a small concurrency limit (keeps bursts of requests polite). */
-async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length)
-  let i = 0
-  const worker = async () => {
-    while (i < items.length) {
-      const k = i++
-      out[k] = await fn(items[k])
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
-  return out
-}
-
-export async function fetchRadar(filters: RadarFilter[]): Promise<RadarPool[]> {
+export async function fetchRadar(mode: RadarMode, guards: RadarGuard[] = []): Promise<RadarPool[]> {
   let pools: RadarPool[]
   try {
     // Two screener pages (40 pools), so about 20 tokens remain once duplicates are merged.
-    const q = radarQuery(filters)
+    const q = radarQuery(mode, guards)
     const pages = await Promise.all([
       get('/pools/megafilter', q, false),
       get('/pools/megafilter', { ...q, page: '2' }, false).catch(() => null),
@@ -201,22 +225,13 @@ export async function fetchRadar(filters: RadarFilter[]): Promise<RadarPool[]> {
     pools = pages.flatMap((p) => (p ? parseRadarPools(p) : []))
   } catch (e) {
     // Older backend or keyless mode without the screener: the plain trending / new lists still work.
-    const plain = filters.filter((f) => f !== 'new').length === 0
-    if (!plain) throw e
-    pools = filters.includes('new')
-      ? parseRadarPools(await get('/new_pools', { include: 'base_token' }))
-      : parseRadarPools(await get('/trending_pools', { include: 'base_token', duration: '1h' }))
+    if (guards.length || (mode !== 'trending' && mode !== 'launched')) throw e
+    pools =
+      mode === 'launched'
+        ? parseRadarPools(await get('/new_pools', { include: 'base_token' }))
+        : parseRadarPools(await get('/trending_pools', { include: 'base_token', duration: '1h' }))
   }
-  pools = onePerToken(markSameName(pools)).slice(0, 24)
-  if (!filters.includes('gt75') && !filters.includes('gt90')) return pools
-  // Add each token's exact GT Score (token info is cached by the backend), and apply 90+ when asked.
-  const scores = await mapLimit(pools, 4, (p) =>
-    fetchTokenInfo(p.mint)
-      .then((i) => i.gtScore)
-      .catch(() => null),
-  )
-  const scored = pools.map((p, k) => ({ ...p, gtScore: scores[k] }))
-  return filters.includes('gt90') ? scored.filter((p) => (p.gtScore ?? 0) >= 90) : scored
+  return onePerToken(markSameName(pools)).slice(0, 24)
 }
 
 // ---------------------------------------------------------------- token info (security, holders)

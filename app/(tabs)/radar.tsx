@@ -19,50 +19,53 @@ import { Attribution } from '@/components/attribution'
 import { RadarScope } from '@/components/radar-scope'
 import { LiveBadge, ScreenHeader, SectionLabel, TAB_BAR_SPACE } from '@/components/ui'
 import { colors, fonts, radius, statusColor, t } from '@/constants/theme'
-import { fetchRadar, RADAR_LIMITS, type RadarFilter, type RadarPool } from '@/lib/coingecko'
+import {
+  ALL_GUARDS,
+  fetchRadar,
+  RADAR_GUARDS,
+  RADAR_LIMITS,
+  RADAR_MODES,
+  type RadarGuard,
+  type RadarMode,
+  type RadarPool,
+} from '@/lib/coingecko'
 import { age, pct, price, usd } from '@/lib/format'
 import { worstStatus } from '@/lib/radar-layout'
 import { quickFlags } from '@/lib/scan'
 import { extractMint } from '@/lib/scan-input'
 
-const FILTERS: { key: RadarFilter; label: string; note: string }[] = [
-  { key: 'new', label: 'New', note: 'under 24h old' },
-  { key: 'gt75', label: 'GT 75+', note: 'GT Score 75+' },
-  { key: 'gt90', label: 'GT 90+', note: 'GT Score 90+' },
-  { key: 'social', label: 'Socials', note: 'website or socials listed' },
-]
-
-/** Toggle a filter; the two GT levels exclude each other. */
-const toggle = (cur: RadarFilter[], f: RadarFilter): RadarFilter[] => {
-  if (cur.includes(f)) return cur.filter((x) => x !== f)
-  const other = f === 'gt75' ? 'gt90' : f === 'gt90' ? 'gt75' : null
-  return [...cur.filter((x) => x !== other), f]
-}
-
 const openToken = (p: RadarPool) => router.push({ pathname: '/token/[mint]', params: { mint: p.mint, pool: p.pool } })
 
 export default function RadarScreen() {
   const { width } = useWindowDimensions()
-  const [filters, setFilters] = useState<RadarFilter[]>([])
+  const [mode, setMode] = useState<RadarMode>('trending')
+  const [guards, setGuards] = useState<RadarGuard[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const q = useQuery({
-    queryKey: ['radar', [...filters].sort().join(',')],
-    queryFn: () => fetchRadar(filters),
+    queryKey: ['radar', mode, [...guards].sort().join(',')],
+    queryFn: () => fetchRadar(mode, guards),
     refetchInterval: 60_000,
   })
   const now = Math.floor(q.dataUpdatedAt / 1000)
   const pools = q.data ?? []
-  const active = FILTERS.filter((f) => filters.includes(f.key))
-  const newOnly = filters.includes('new')
-  const gtOn = filters.includes('gt75') || filters.includes('gt90')
+  // Every pool in "Just launched" is young by choice: colour the dots by the other risks.
+  const newOnly = mode === 'launched'
+  const beginner = ALL_GUARDS.every((g) => guards.includes(g))
+  const exitOn = guards.includes('exit')
   // Exactly what was asked of CoinGecko, so the list is never a mystery.
   const note = [
-    'CoinGecko screener · trending 1h',
+    'CoinGecko screener',
+    RADAR_MODES[mode].note,
     `FDV under ${usd(RADAR_LIMITS.fdvMaxUsd)}`,
-    `liquidity ${usd(RADAR_LIMITS.reserveMinUsd)}+`,
-    ...active.map((f) => f.note),
+    ...(exitOn ? [] : [`liquidity ${usd(RADAR_LIMITS.reserveMinUsd)}+`]),
+    ...guards.map((g) => RADAR_GUARDS[g].note),
     'one dot per token',
   ].join(' · ')
+  const pick = (fn: () => void) => {
+    Haptics.selectionAsync().catch(() => {})
+    fn()
+    setSelected(null)
+  }
   const sel = pools.find((p) => p.pool === selected) ?? null
   const scopeSize = Math.min(width - 40, 340)
 
@@ -94,51 +97,44 @@ export default function RadarScreen() {
 
       {sel ? <Preview p={sel} now={now} ignoreAge={newOnly} /> : null}
 
-      <View style={[t.row, { gap: 6, paddingTop: 14 }]}>
-        {FILTERS.map((f) => {
-          const on = filters.includes(f.key)
-          return (
-            <Pressable
-              key={f.key}
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => {})
-                setFilters((cur) => toggle(cur, f.key))
-                setSelected(null)
-              }}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              style={{
-                flex: 1,
-                height: 36,
-                borderRadius: radius.pill,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: on ? colors.accent : 'transparent',
-                borderWidth: on ? 0 : 1,
-                borderColor: colors.cardBorder,
-              }}
-            >
-              <Text
-                style={{
-                  color: on ? colors.accentInk : '#cfd9d6',
-                  fontFamily: on ? fonts.semibold : fonts.regular,
-                  fontSize: 13,
-                }}
-              >
-                {f.label}
-              </Text>
-            </Pressable>
-          )
-        })}
+      <SectionLabel>SHOW</SectionLabel>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {(Object.keys(RADAR_MODES) as RadarMode[]).map((m) => (
+          <Chip
+            key={m}
+            label={RADAR_MODES[m].label}
+            on={mode === m}
+            role="radio"
+            onPress={() => pick(() => setMode(m))}
+          />
+        ))}
       </View>
 
-      {note ? <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 8 }]}>{note}</Text> : null}
-      {gtOn && !newOnly ? (
-        <Text style={[t.mono, { fontSize: 10, color: colors.textDim, marginTop: 6, lineHeight: 15 }]}>
-          GT Score rewards age, liquidity and verification, so this mostly lists established small caps. Add New to see
-          young tokens that already score well.
-        </Text>
-      ) : null}
+      <SectionLabel right="tap any">SAFETY FILTERS</SectionLabel>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        <Chip
+          label="Beginner mode"
+          on={beginner}
+          strong
+          role="checkbox"
+          onPress={() => pick(() => setGuards(beginner ? [] : ALL_GUARDS))}
+        />
+        {ALL_GUARDS.map((g) => (
+          <Chip
+            key={g}
+            label={RADAR_GUARDS[g].label}
+            on={guards.includes(g)}
+            role="checkbox"
+            onPress={() => pick(() => setGuards((cur) => (cur.includes(g) ? cur.filter((x) => x !== g) : [...cur, g])))}
+          />
+        ))}
+      </View>
+      <Text style={[t.mono, { fontSize: 10, color: colors.textDim, marginTop: 8, lineHeight: 15 }]}>
+        {guards.length
+          ? guards.map((g) => `${RADAR_GUARDS[g].label}: ${GUARD_WHY[g]}`).join('\n')
+          : 'Safety filters hide tokens that are easy traps: hard to sell, held by a few wallets, or buy-only.'}
+      </Text>
+      <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 8 }]}>{note}</Text>
 
       <ScanBar />
       <SectionLabel right={`${pools.length} pools`}>POOLS</SectionLabel>
@@ -169,14 +165,63 @@ export default function RadarScreen() {
             <Text style={t.dim}>
               {q.error
                 ? `Could not load the radar: ${(q.error as Error).message}`
-                : filters.includes('gt90')
-                  ? 'None of the trending pools scores 90+ on CoinGecko right now. Try GT 75+.'
+                : guards.length
+                  ? 'No token passes these filters right now. Turn one off or switch view.'
                   : 'Nothing on the radar right now.'}
             </Text>
           )
         }
       />
     </SafeAreaView>
+  )
+}
+
+const GUARD_WHY: Record<RadarGuard, string> = {
+  exit: '$50K+ in the pool, so selling does not crash the price.',
+  spread: 'the 10 biggest wallets hold 30% or less, so a few cannot dump on you.',
+  crowd: '500+ holders, not just the creator and a few bots.',
+  twoway: '30+ sells in the last hour, so people can actually sell (no buy-only trap).',
+}
+
+function Chip({
+  label,
+  on,
+  onPress,
+  role,
+  strong = false,
+}: {
+  label: string
+  on: boolean
+  onPress: () => void
+  role: 'radio' | 'checkbox'
+  strong?: boolean
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={role}
+      accessibilityState={{ checked: on }}
+      style={{
+        minHeight: 44,
+        paddingHorizontal: 14,
+        borderRadius: radius.pill,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: on ? colors.accent : strong ? colors.accentSoft : 'transparent',
+        borderWidth: on ? 0 : 1,
+        borderColor: strong ? colors.accent : colors.cardBorder,
+      }}
+    >
+      <Text
+        style={{
+          color: on ? colors.accentInk : strong ? colors.accent : '#cfd9d6',
+          fontFamily: on || strong ? fonts.semibold : fonts.regular,
+          fontSize: 13,
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
   )
 }
 
