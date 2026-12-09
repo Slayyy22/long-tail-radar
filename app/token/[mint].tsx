@@ -43,7 +43,7 @@ import {
 } from '@/lib/coingecko'
 import { holderView } from '@/lib/holders'
 import { fetchMintAccount } from '@/lib/mint-account'
-import { age, pct, price, shortAddress } from '@/lib/format'
+import { age, pct, price, shortAddress, usd } from '@/lib/format'
 import { evidenceTag, preflightCells, sellWarning } from '@/lib/preflight'
 import { exitCheck } from '@/lib/exit'
 import { buildShareText } from '@/lib/share'
@@ -332,6 +332,30 @@ function TokenCase({ mint }: { mint: string }) {
                 <Text style={{ color: colors.textFaint }}> pool {age(now - top.createdAt)}</Text>
               ) : null}
             </Text>
+          </View>
+          <View style={[t.row, { gap: 8, marginTop: 10 }]}>
+            {[
+              market.data?.marketCapUsd != null
+                ? { k: 'MARKET CAP', v: usd(market.data.marketCapUsd) }
+                : { k: 'FDV', v: usd(market.data?.fdvUsd ?? null) },
+              { k: 'LIQUIDITY', v: usd(market.data?.reserveUsd ?? top?.liquidityUsd ?? null) },
+            ].map((x) => (
+              <View
+                key={x.k}
+                style={{
+                  flex: 1,
+                  paddingVertical: 8,
+                  paddingHorizontal: 12,
+                  borderRadius: 12,
+                  backgroundColor: colors.card,
+                  borderWidth: 1,
+                  borderColor: colors.cardBorder,
+                }}
+              >
+                <Text style={[t.mono, { fontSize: 9, letterSpacing: 1.2, color: colors.textFaint }]}>{x.k}</Text>
+                <Text style={[t.monoBold, { fontSize: 15, marginTop: 2 }]}>{x.v}</Text>
+              </View>
+            ))}
           </View>
         </View>
         <View

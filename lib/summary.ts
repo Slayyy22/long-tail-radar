@@ -89,8 +89,8 @@ const CONCERN: Record<string, Explain> = {
     text: `Trading started ${s.value} ago. New tokens swing hard, and many lose most of their value in the first days.`,
   }),
   copycat: (s) => ({
-    title: 'Probably a copy of another token',
-    text: `Another token with the same name is older or listed on CoinGecko. Copies borrow a famous name to catch buyers who do not check the address. ${s.detail}`,
+    title: 'Other tokens share this name',
+    text: `Scam tokens often borrow a known name to catch buyers who do not check the address. ${s.detail}`,
   }),
   wash: () => ({
     title: 'Busy, but from few wallets',

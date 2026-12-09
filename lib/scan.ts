@@ -504,19 +504,20 @@ export function buildScan({
       key: 'copycat',
       label: 'Same name',
       source: SRC_SEARCH,
-      status: role === 'copy' ? 'danger' : role === 'unclear' ? 'caution' : 'ok',
+      // A checked fact (CoinGecko listing), never a guess: amber at most.
+      status: role === 'original' ? 'ok' : 'caution',
       value:
         role === 'copy'
-          ? 'Likely copy'
+          ? 'Not the listed one'
           : role === 'original'
-            ? 'Likely original'
+            ? 'Listed one'
             : `${others} other${others > 1 ? 's' : ''}`,
       detail:
         role === 'copy'
-          ? `${others} other Solana token${others > 1 ? 's' : ''} use the ticker ${v.symbol}. The likely original is ${short(orig!.mint)} (${v.reason}), not this one.`
+          ? `${others} other Solana token${others > 1 ? 's' : ''} use the ticker ${v.symbol}. The one listed on CoinGecko is ${short(orig!.mint)}; this is a different token.`
           : role === 'original'
-            ? `${others} other token${others > 1 ? 's' : ''} copy the ticker ${v.symbol}; this one looks like the original (${v.reason}).`
-            : `${others} other Solana token${others > 1 ? 's' : ''} use the ticker ${v.symbol}, and none is clearly the original. Check the address before buying.`,
+            ? `This is the ${v.symbol} listed on CoinGecko. ${others} other token${others > 1 ? 's' : ''} use the same ticker.`
+            : `${others} other Solana token${others > 1 ? 's' : ''} use the ticker ${v.symbol}, and none of them is listed on CoinGecko. Make sure you have the right address before buying.`,
     })
   }
 
@@ -555,7 +556,7 @@ export function quickFlags(p: RadarPool, now: number, ignoreAge = false): { labe
   if (p.sellers1h > 0 && p.buyers1h > 0 && p.sellers1h > 2 * p.buyers1h)
     out.push({ label: 'more sellers', status: 'caution' })
   if (p.buyers1h >= 100 && p.sellers1h * 10 < p.buyers1h) out.push({ label: 'almost no sellers', status: 'caution' })
-  if (p.nameRole === 'copy') out.push({ label: 'likely copycat', status: 'danger' })
+  if (p.nameRole === 'copy') out.push({ label: 'not the CoinGecko-listed one', status: 'caution' })
   else if (p.nameRole === 'original') {
     // the likely original of a copied ticker: no flag
   } else if (p.sameName)

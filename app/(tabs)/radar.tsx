@@ -235,8 +235,8 @@ function Preview({ p, now, ignoreAge }: { p: RadarPool; now: number; ignoreAge: 
       </View>
       <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>
         {p.gtScore != null ? `GT ${Math.round(p.gtScore)} · ` : ''}
-        {price(p.priceUsd)} · LP {usd(p.liquidityUsd)} · {age(p.createdAt != null ? now - p.createdAt : null)} ·{' '}
-        {p.buyers1h}/{p.sellers1h} buyers/sellers
+        {price(p.priceUsd)} · MC {usd(p.marketCapUsd)} · LP {usd(p.liquidityUsd)} ·{' '}
+        {age(p.createdAt != null ? now - p.createdAt : null)} · {p.buyers1h}/{p.sellers1h} buyers/sellers
       </Text>
       <View style={[t.row, { justifyContent: 'space-between', gap: 8 }]}>
         <Text
@@ -294,7 +294,7 @@ function PoolRow({ p, now, ignoreAge }: { p: RadarPool; now: number; ignoreAge: 
           numberOfLines={1}
         >
           {p.gtScore != null ? `GT ${Math.round(p.gtScore)} · ` : ''}
-          {flags.length ? flags[0].label + ' · ' : ''}LP {usd(p.liquidityUsd)}
+          {flags.length ? flags[0].label + ' · ' : ''}MC {usd(p.marketCapUsd)} · LP {usd(p.liquidityUsd)}
         </Text>
         <Text style={[t.mono, { fontSize: 10, color: colors.textFaint }]} numberOfLines={1}>
           last hour: {p.buyers1h} buyers · {p.sellers1h} sellers

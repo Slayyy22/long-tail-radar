@@ -303,7 +303,7 @@ describe('sell-side checks', () => {
     expect(inflated.map((f) => f.label)).toContain('volume looks inflated')
   })
 
-  it('flags a likely copycat and names the original', () => {
+  it('says when a token is not the one listed on CoinGecko under its name', () => {
     const tok = (mint: string, createdAt: number, coingeckoId: string | null = null) => ({
       mint,
       symbol: 'RUMORS',
@@ -324,7 +324,7 @@ describe('sell-side checks', () => {
       now: NOW,
       name: { mint: 'COPYxxxxxxxx2222', verdict },
     })
-    expect(s.signals.find((x) => x.key === 'copycat')).toMatchObject({ status: 'danger', value: 'Likely copy' })
+    expect(s.signals.find((x) => x.key === 'copycat')).toMatchObject({ status: 'caution', value: 'Not the listed one' })
     const o = buildScan({
       info: info(),
       pools: [pool],
@@ -332,6 +332,6 @@ describe('sell-side checks', () => {
       now: NOW,
       name: { mint: 'ORIGxxxxxxxx1111', verdict },
     })
-    expect(o.signals.find((x) => x.key === 'copycat')).toMatchObject({ status: 'ok', value: 'Likely original' })
+    expect(o.signals.find((x) => x.key === 'copycat')).toMatchObject({ status: 'ok', value: 'Listed one' })
   })
 })

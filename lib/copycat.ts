@@ -1,12 +1,10 @@
 import type { RadarPool } from '@/lib/coingecko'
 
 /**
- * Copycat check. Scam launches reuse a famous or trending ticker with a new mint. Among all Solana
- * tokens with the same ticker (from CoinGecko's pool search and the radar), pick the likely original:
- *  1. listed on CoinGecko (has a coin page), the oldest such token if several are;
- *  2. otherwise the oldest token, if it is at least a week older than every other one and still has
- *     real liquidity ($25K+ and at least half of the deepest namesake).
- * If neither holds, the original is unclear and nothing is called a copy.
+ * Same-name check. Scam launches reuse a famous or trending ticker with a new mint. Among all Solana
+ * tokens with the same ticker (CoinGecko's pool search plus the radar), the one listed on CoinGecko
+ * (it has a coin page; the oldest if several do) is the reference. That is a checked fact, so the app
+ * only ever says "this is not the listed one", never guesses which unlisted token came first.
  */
 export interface NameCandidate {
   mint: string
@@ -28,8 +26,6 @@ export interface NameVerdict {
 
 export type NameRole = 'unique' | 'original' | 'copy' | 'unclear'
 
-const WEEK = 7 * 86400
-const MIN_ALIVE_USD = 25_000
 export const tickerKey = (s: string) => s.trim().toLowerCase()
 
 /** One candidate per mint with the given ticker: earliest pool, deepest pool, CoinGecko id if any. */
@@ -61,13 +57,6 @@ export function nameVerdict(symbol: string, tokens: NameCandidate[]): NameVerdic
   if (tokens.length < 2) return base
   const listed = tokens.filter((t) => t.coingeckoId).sort(oldestFirst)
   if (listed.length) return { ...base, original: listed[0], reason: 'listed on CoinGecko' }
-  // An old namesake only counts if it is still a real market: a dead token from last year that happens
-  // to share a meme name is not what today's launches are copying.
-  const [first, second] = [...tokens].sort(oldestFirst)
-  const deepest = Math.max(...tokens.map((t) => t.liquidityUsd ?? 0))
-  const alive = (first.liquidityUsd ?? 0) >= Math.max(MIN_ALIVE_USD, deepest / 2)
-  if (alive && first.createdAt != null && (second.createdAt == null || second.createdAt - first.createdAt >= WEEK))
-    return { ...base, original: first, reason: 'launched at least a week before the others and still trading' }
   return base
 }
 
