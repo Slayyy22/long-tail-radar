@@ -48,4 +48,11 @@ describe('bot activity', () => {
     expect(a.topSeller!.share).toBeCloseTo(0.46)
     expect(botActivity([tr(0, 'X', 'buy', 5)], null)!.topSeller).toBeNull()
   })
+
+  it('does not count strangers buying the same preset amount as a bot pattern', () => {
+    const trades = Array.from({ length: 60 }, (_, i) => tr(i, `W${i}`, 'buy', 12.5))
+    const a = botActivity(trades, null)!
+    expect(a.repeatedSizeShare).toBe(0)
+    expect(a.status).toBe('ok')
+  })
 })

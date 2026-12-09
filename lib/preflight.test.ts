@@ -61,4 +61,13 @@ describe('preflight cells', () => {
     expect(sellWarning([sig('sells', 'danger', '0 of 20'), sig('honeypot', 'ok')])?.key).toBe('sells')
     expect(sellWarning([sig('honeypot', 'danger', 'Flagged')])?.key).toBe('honeypot')
   })
+
+  it('lists context cells after real flags and clear cells', () => {
+    const cells = preflightCells([
+      { ...sig('age', 'caution', '2h'), context: true },
+      sig('top10', 'caution', '35%'),
+      sig('liquidity', 'ok', '$59K'),
+    ])
+    expect(cells.map((c) => c.key).slice(0, 3)).toEqual(['holders', 'liquidity', 'age'])
+  })
 })

@@ -476,7 +476,7 @@ export function buildScan({
             : `${trades.length} trades in ${window} from ${wallets} wallets.`,
           matched ? `Bought (${usd(buy)}) and sold (${usd(sell)}) are nearly equal.` : '',
           bots && botLevel
-            ? `The 5 busiest wallets made ${Math.round(bots.top5Share * 100)}% of the trades; ${Math.round(bots.repeatedSizeShare * 100)}% repeat the same dollar size.`
+            ? `The 5 busiest wallets made ${Math.round(bots.top5Share * 100)}% of the trades; in ${Math.round(bots.repeatedSizeShare * 100)}% a wallet repeats the same dollar size.`
             : '',
           'Bot-driven volume looks like this; real demand may be smaller than the volume suggests.',
         ]

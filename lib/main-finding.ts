@@ -61,7 +61,14 @@ const PHRASES: [string, Phrase][] = [
       bar: null,
     }),
   ],
-  ['wash', (s) => ({ big: s.value.split(' · ')[0], text: 'make most of the recent trades.', bar: null })],
+  [
+    'wash',
+    (s) => ({
+      big: s.value.split(' · ')[0],
+      text: `made the last ${s.value.split(' · ')[1] ?? 'trades'}, in a pattern bots leave.`,
+      bar: null,
+    }),
+  ],
   ['fdvLp', (s) => ({ big: s.value, text: 'market value per dollar of pool liquidity.', bar: null })],
   ['transferHook', () => ({ big: 'Hook', text: 'a custom program runs on every transfer.', bar: null })],
   ['feeAuthority', () => ({ big: 'Fee', text: 'can be switched on later by an authority.', bar: null })],

@@ -100,7 +100,7 @@ export function BotPanel({
             status="ok"
           />
           <RiskCell
-            label="Same size"
+            label="Repeat size"
             value={pct(a.repeatedSizeShare)}
             status={level(a.repeatedSizeShare, BOT_THRESHOLDS.repeatedSizeShare)}
           />

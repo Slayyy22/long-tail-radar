@@ -25,7 +25,7 @@ export interface BotActivity {
   soldUsd: number
   /** Share of all trades made by the 5 busiest wallets, 0–1. */
   top5Share: number
-  /** Share of trades whose USD size repeats at least 3 times, 0–1. */
+  /** Share of trades where one wallet repeats the same USD size at least 3 times, 0–1. */
   repeatedSizeShare: number
   /** Wallets that both bought and sold in the window. */
   roundTripWallets: number
@@ -74,9 +74,11 @@ export function botActivity(trades: Trade[], creator: string | null, topN = 8): 
   const ts = trades.map((t) => t.ts)
   const spanSec = Math.max(60, Math.max(...ts) - Math.min(...ts))
 
+  // The same wallet trading the same dollar size again and again is a bot. Across different wallets it
+  // is not: launchpads offer preset amounts (0.1 / 0.5 / 1 SOL), so strangers often buy identical sizes.
   const sizes = new Map<string, number>()
   for (const t of trades) {
-    const k = t.usd.toFixed(2)
+    const k = `${t.wallet}|${t.usd.toFixed(2)}`
     sizes.set(k, (sizes.get(k) ?? 0) + 1)
   }
   const repeated = [...sizes.values()].filter((n) => n >= 3).reduce((x, n) => x + n, 0)
@@ -103,7 +105,7 @@ export function botActivity(trades: Trade[], creator: string | null, topN = 8): 
     ? `Only ${trades.length} recent trades: too few to read a pattern.`
     : status === 'ok'
       ? `Trading is spread across ${by.size} wallets; no strong bot pattern in the last ${trades.length} trades.`
-      : `The 5 busiest wallets made ${pctTxt(top5Share)} of the last ${trades.length} trades; ${pctTxt(repeatedSizeShare)} of trades repeat the same size.`
+      : `The 5 busiest wallets made ${pctTxt(top5Share)} of the last ${trades.length} trades; ${pctTxt(repeatedSizeShare)} of trades are one wallet repeating the same size.`
 
   const biggest = [...by.values()].sort((x, y) => y.soldUsd - x.soldUsd)[0]
   const topSeller =

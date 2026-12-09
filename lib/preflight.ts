@@ -10,6 +10,8 @@ export interface Cell {
   label: string
   value: string
   status: Status
+  /** A stage fact (young pool, score): coloured, but listed after the real flags. */
+  context?: boolean
 }
 
 const NO_DATA = '—'
@@ -19,7 +21,7 @@ const pick = (signals: Signal[], key: string) => signals.find((s) => s.key === k
 const cell = (key: string, label: string, s: Signal | undefined, value?: (s: Signal) => string): Cell =>
   !s || s.status === 'unknown'
     ? { key, label, value: NO_DATA, status: 'unknown' }
-    : { key, label, value: value ? value(s) : s.value, status: s.status }
+    : { key, label, value: value ? value(s) : s.value, status: s.status, context: s.context }
 
 const worse = (a: Status, b: Status): Status => {
   const rank: Record<Status, number> = { danger: 0, caution: 1, ok: 2, unknown: 3 }
@@ -70,6 +72,10 @@ function controlsCell(signals: Signal[]): Cell {
   return { key: 'authority', label: 'Controls', value: 'PARTIAL', status: 'caution' }
 }
 
+/** Real flags first (red, amber), then clear, then context, then no data. */
+const cellRank = (c: Cell) =>
+  c.status === 'unknown' ? 4 : c.context ? 3 : ({ danger: 0, caution: 1, ok: 2 } as Record<string, number>)[c.status]
+
 export function preflightCells(signals: Signal[]): Cell[] {
   const authority = controlsCell(signals)
   return [
@@ -79,10 +85,7 @@ export function preflightCells(signals: Signal[]): Cell[] {
     cell('liquidity', 'Liquidity', pick(signals, 'liquidity')),
     cell('age', 'Pool age', pick(signals, 'age')),
     cell('gt', 'GT score', pick(signals, 'gt'), (s) => s.value.replace('/100', '')),
-  ].sort((a, b) => {
-    const rank: Record<Status, number> = { danger: 0, caution: 1, ok: 2, unknown: 3 }
-    return rank[a.status] - rank[b.status]
-  })
+  ].sort((a, b) => cellRank(a) - cellRank(b))
 }
 
 /** The tag on an evidence card says what the fact means: red flag, caution, clear, or no data. */

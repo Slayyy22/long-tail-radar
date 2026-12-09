@@ -346,7 +346,7 @@ function TokenCase({ mint }: { mint: string }) {
             <Text style={[t.mono, { fontSize: 12, color: up ? colors.accent : colors.danger }]}>
               {pct(top?.change24h)} · 24h
               {top?.createdAt != null ? (
-                <Text style={{ color: colors.textFaint }}> pool {age(now - top.createdAt)}</Text>
+                <Text style={{ color: colors.textFaint }}> · pool {age(now - top.createdAt)}</Text>
               ) : null}
             </Text>
           </View>
