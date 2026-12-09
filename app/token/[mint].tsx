@@ -51,6 +51,8 @@ import { ExitCard } from '@/components/exit-card'
 import { buildScan, isFlag } from '@/lib/scan'
 import { buildChecklist } from '@/lib/checklist'
 import { Checklist } from '@/components/checklist'
+import { TokenAvatar } from '@/components/token-avatar'
+import { SocialLinks } from '@/components/social-links'
 
 export default function TokenScreen() {
   const { mint } = useLocalSearchParams<{ mint: string; pool?: string }>()
@@ -267,6 +269,7 @@ function TokenCase({ mint }: { mint: string }) {
   return (
     <SafeAreaView style={t.screen} edges={['top']}>
       <BackBar>
+        <TokenAvatar mint={mint} symbol={symbol} uri={info.data ? info.data.imageUrl : undefined} size={40} />
         <View style={{ flex: 1 }}>
           <Text style={[t.mono, { fontSize: 10, letterSpacing: 2, color: colors.textFaint }]} selectable>
             CASE · {shortAddress(mint)}
@@ -376,6 +379,7 @@ function TokenCase({ mint }: { mint: string }) {
               </View>
             ))}
           </View>
+          <SocialLinks info={info.data} />
         </View>
         <View
           style={{

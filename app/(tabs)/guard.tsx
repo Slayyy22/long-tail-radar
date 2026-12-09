@@ -24,6 +24,7 @@ import { fetchHoldings, type Holding } from '@/lib/holdings'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { watchLights } from '@/lib/incident'
 import { getPushToken, getPushTokenIfAllowed } from '@/lib/push'
+import { TokenAvatar } from '@/components/token-avatar'
 
 const KIND_LABEL: Record<GuardAlert['kind'], string> = {
   CREATOR_SOLD: 'creator sold',
@@ -145,6 +146,7 @@ export default function GuardScreen() {
               const busy = guardMint.isPending && guardMint.variables?.some((x) => x.mint === h.mint)
               return (
                 <View key={h.mint} style={[t.row, { gap: 10 }]}>
+                  <TokenAvatar mint={h.mint} symbol={h.symbol} size={28} />
                   <View style={{ flex: 1 }}>
                     <Text style={t.h2}>{h.symbol}</Text>
                     <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>worth about {usd(h.valueUsd)}</Text>
@@ -349,6 +351,7 @@ function WatchRow({
         accessibilityLabel={`${w.symbol}, ${mine.length} alert${mine.length === 1 ? '' : 's'}, ${open ? 'hide' : 'show'} alerts`}
         style={({ pressed }) => [t.row, { gap: 12, padding: 14, opacity: pressed ? 0.8 : 1 }]}
       >
+        <TokenAvatar mint={w.mint} symbol={w.symbol} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[t.h2, { fontSize: 15 }]}>
             {w.symbol}

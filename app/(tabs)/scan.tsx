@@ -12,6 +12,7 @@ import { colors, fonts, radius, t } from '@/constants/theme'
 import { age, shortAddress } from '@/lib/format'
 import { clearRecent, loadRecent, type RecentScan } from '@/lib/recent'
 import { extractMint } from '@/lib/scan-input'
+import { TokenAvatar } from '@/components/token-avatar'
 
 export default function ScanScreen() {
   // Text shared to the app without a token address in it lands here; a new share resets the form.
@@ -170,6 +171,7 @@ function RecentRow({ r, nowSec }: { r: RecentScan; nowSec: number }) {
       ]}
     >
       <View style={{ width: 4, height: 32, borderRadius: 4, backgroundColor: bar }} />
+      <TokenAvatar mint={r.mint} symbol={r.symbol} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={t.h2} numberOfLines={1}>
           {r.symbol} <Text style={[t.mono, { fontSize: 11, color: colors.textFaint }]}>{shortAddress(r.mint)}</Text>

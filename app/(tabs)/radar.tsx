@@ -22,6 +22,7 @@ import {
 import { age, pct, price, usd } from '@/lib/format'
 import { worstStatus } from '@/lib/radar-layout'
 import { quickFlags } from '@/lib/scan'
+import { TokenAvatar } from '@/components/token-avatar'
 
 const openToken = (p: RadarPool) => router.push({ pathname: '/token/[mint]', params: { mint: p.mint, pool: p.pool } })
 
@@ -228,7 +229,8 @@ function Preview({ p, now, ignoreAge }: { p: RadarPool; now: number; ignoreAge: 
       ]}
     >
       <View style={[t.row, { justifyContent: 'space-between', gap: 8 }]}>
-        <Text style={[t.h2, { fontSize: 17, flexShrink: 1 }]} numberOfLines={1}>
+        <TokenAvatar mint={p.mint} symbol={p.symbol} uri={p.imageUrl} size={36} />
+        <Text style={[t.h2, { fontSize: 17, flexShrink: 1, flex: 1 }]} numberOfLines={1}>
           {p.symbol} <Text style={[t.dim, { fontSize: 12 }]}>{p.tokenName}</Text>
         </Text>
         <Text style={[t.monoBold, { fontSize: 14, color: up ? colors.ok : colors.danger }]}>{pct(p.change1h)}</Text>
@@ -282,6 +284,7 @@ function PoolRow({ p, now, ignoreAge }: { p: RadarPool; now: number; ignoreAge: 
           backgroundColor: status === 'ok' ? colors.blue : statusColor[status],
         }}
       />
+      <TokenAvatar mint={p.mint} symbol={p.symbol} uri={p.imageUrl} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[t.h2]} numberOfLines={1}>
           {p.symbol}{' '}
