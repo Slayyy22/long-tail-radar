@@ -18,6 +18,8 @@ const POOL_LABEL =
 export interface HolderView {
   /** % of supply held by the 10 largest wallets that are not pools. */
   realTop10Pct: number
+  /** The 10 largest wallets that are not pools, largest first. */
+  real: TopHolder[]
   /** Pool / curve accounts left out, and what they hold. */
   excluded: TopHolder[]
   excludedPct: number
@@ -51,6 +53,7 @@ export function holderView(holders: TopHolder[], poolAddresses: string[]): Holde
   return {
     pnl,
     realTop10Pct: real.reduce((x, h) => x + h.pct, 0),
+    real,
     excluded,
     excludedPct: excluded.reduce((x, h) => x + h.pct, 0),
   }

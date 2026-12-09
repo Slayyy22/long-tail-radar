@@ -1,9 +1,10 @@
-import { Text, View } from 'react-native'
+import { Linking, Pressable, Text, View } from 'react-native'
 import { RiskCell, SectionLabel, Tag } from '@/components/ui'
 import { colors, fonts, statusColor, t } from '@/constants/theme'
 import { BOT_THRESHOLDS, type BotActivity } from '@/lib/bot-activity'
 import type { EarlyResult } from '@/lib/early'
 import { age, shortAddress, usd } from '@/lib/format'
+import type { HolderView } from '@/lib/holders'
 import type { Status } from '@/lib/scan'
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
@@ -15,10 +16,18 @@ export function BotPanel({
   a,
   loading,
   early,
+  holders,
+  holdersLoading,
+  creator,
+  priceUsd,
 }: {
   a: BotActivity | null
   loading: boolean
   early: EarlyResult | null
+  holders: HolderView | null
+  holdersLoading: boolean
+  creator: string | null
+  priceUsd: number | null
 }) {
   if (!a) {
     return (
@@ -36,7 +45,6 @@ export function BotPanel({
           ? 'clear'
           : 'unavailable'
   const total = a.boughtUsd + a.soldUsd || 1
-  const maxTrades = a.top[0]?.trades ?? 1
 
   return (
     <View>
@@ -167,51 +175,121 @@ export function BotPanel({
         )}
       </View>
 
-      <SectionLabel right="by trade count">BUSIEST WALLETS</SectionLabel>
-      <View style={{ gap: 6 }}>
-        {a.top.map((w, i) => {
-          const net = w.boughtUsd - w.soldUsd
-          return (
-            <View key={w.wallet} style={[t.card, { paddingVertical: 10, gap: 6 }]}>
-              <View style={[t.row, { gap: 10 }]}>
-                <Text style={[t.mono, { fontSize: 11, color: colors.textFaint, width: 18 }]}>{i + 1}</Text>
-                <Text style={[t.monoBold, { fontSize: 12, flex: 1 }]} selectable>
-                  {shortAddress(w.wallet)}
-                </Text>
-                {w.isCreator ? <Tag kind="critical" label="CREATOR" /> : null}
-                <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>
-                  {w.trades} tx · {w.buys}B/{w.sells}S
-                </Text>
-              </View>
-              <View style={[t.row, { gap: 10 }]}>
-                <View style={{ width: 18 }} />
-                <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.cardRaised }}>
-                  <View
-                    style={{
-                      width: `${(w.trades / maxTrades) * 100}%`,
-                      height: 4,
-                      borderRadius: 2,
-                      backgroundColor: colors.blue,
-                    }}
-                  />
-                </View>
-                <Text
-                  style={[
-                    t.mono,
-                    { fontSize: 11, color: net >= 0 ? colors.accent : colors.danger, minWidth: 64, textAlign: 'right' },
-                  ]}
-                >
-                  {net >= 0 ? '+' : '−'}
-                  {usd(Math.abs(net))}
-                </Text>
-              </View>
-            </View>
-          )
-        })}
-      </View>
+      <TopHolders holders={holders} loading={holdersLoading} creator={creator} priceUsd={priceUsd} />
       <Text style={[t.mono, { fontSize: 9, color: '#56706a', marginTop: 8 }]}>
         SOURCE · CoinGecko pool trades, last {a.trades} · patterns, not proof of bots
       </Text>
     </View>
+  )
+}
+
+/** 1.2B / 41.2M / 830K / 512 tokens. */
+function tokens(n: number): string {
+  const a = Math.abs(n)
+  return a >= 1e9
+    ? (n / 1e9).toFixed(1) + 'B'
+    : a >= 1e6
+      ? (n / 1e6).toFixed(1) + 'M'
+      : a >= 1e3
+        ? (n / 1e3).toFixed(1) + 'K'
+        : a >= 1
+          ? n.toFixed(0)
+          : n.toPrecision(2)
+}
+
+/**
+ * The 10 largest wallets (pools and bonding curves left out): how much of the supply each holds, how
+ * many tokens that is and what it is worth now, plus the paper profit when CoinGecko reports it.
+ */
+function TopHolders({
+  holders,
+  loading,
+  creator,
+  priceUsd,
+}: {
+  holders: HolderView | null
+  loading: boolean
+  creator: string | null
+  priceUsd: number | null
+}) {
+  const list = holders?.real ?? []
+  const maxPct = Math.max(0.0001, ...list.map((h) => h.pct))
+  return (
+    <>
+      <SectionLabel right={holders ? `${holders.realTop10Pct.toFixed(1)}% of supply` : undefined}>
+        TOP 10 HOLDERS
+      </SectionLabel>
+      {!list.length ? (
+        <Text style={t.dim}>{loading ? 'Loading holders…' : 'CoinGecko has no holder list for this token yet.'}</Text>
+      ) : (
+        <View style={{ gap: 6 }}>
+          {list.map((h, i) => {
+            const amount = h.amount ?? (h.valueUsd != null && priceUsd ? h.valueUsd / priceUsd : null)
+            const isCreator = !!creator && h.address === creator
+            return (
+              <Pressable
+                key={h.address}
+                onPress={() => (h.explorerUrl ? Linking.openURL(h.explorerUrl).catch(() => {}) : undefined)}
+                disabled={!h.explorerUrl}
+                accessibilityRole="link"
+                accessibilityLabel={`Holder ${i + 1}, ${h.pct.toFixed(1)} percent of supply${h.explorerUrl ? ', open on Solscan' : ''}`}
+                style={({ pressed }) => [t.card, { paddingVertical: 10, gap: 6, opacity: pressed ? 0.75 : 1 }]}
+              >
+                <View style={[t.row, { gap: 10 }]}>
+                  <Text style={[t.mono, { fontSize: 11, color: colors.textFaint, width: 18 }]}>{i + 1}</Text>
+                  <Text style={[t.monoBold, { fontSize: 12, flex: 1 }]} selectable numberOfLines={1}>
+                    {h.label ?? shortAddress(h.address)}
+                  </Text>
+                  {isCreator ? <Tag kind="critical" label="CREATOR" /> : null}
+                  <Text style={[t.monoBold, { fontSize: 13 }]}>{h.pct.toFixed(h.pct >= 10 ? 1 : 2)}%</Text>
+                </View>
+                <View style={[t.row, { gap: 10 }]}>
+                  <View style={{ width: 18 }} />
+                  <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.cardRaised }}>
+                    <View
+                      style={{
+                        width: `${(h.pct / maxPct) * 100}%`,
+                        height: 4,
+                        borderRadius: 2,
+                        backgroundColor: colors.blue,
+                      }}
+                    />
+                  </View>
+                </View>
+                <View style={[t.row, { gap: 10 }]}>
+                  <View style={{ width: 18 }} />
+                  <Text style={[t.mono, { fontSize: 11, color: colors.textDim, flex: 1 }]} numberOfLines={1}>
+                    {amount != null ? `${tokens(amount)} tokens` : 'amount n/a'}
+                    {h.valueUsd != null ? ` · worth ${usd(h.valueUsd)}` : ''}
+                  </Text>
+                  {h.unrealizedPct != null ? (
+                    <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>
+                      {h.unrealizedPct >= 0 ? 'up ' : 'down '}
+                      {Math.abs(h.unrealizedPct) >= 1000
+                        ? `${(Math.abs(h.unrealizedPct) / 100).toFixed(0)}×`
+                        : `${Math.abs(h.unrealizedPct).toFixed(0)}%`}
+                    </Text>
+                  ) : null}
+                </View>
+                {(h.sells ?? 0) > 0 ? (
+                  <View style={[t.row, { gap: 10 }]}>
+                    <View style={{ width: 18 }} />
+                    <Text style={[t.mono, { fontSize: 10, color: colors.cautionText }]}>
+                      has sold before · {h.sells} sell{h.sells === 1 ? '' : 's'}, {h.buys ?? 0} buy
+                      {h.buys === 1 ? '' : 's'}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            )
+          })}
+          <Text style={[t.mono, { fontSize: 9, color: '#56706a' }]}>
+            SOURCE · CoinGecko top holders · pools and curve accounts left out
+            {holders?.excluded.length ? ` (${holders.excluded.length}, ${holders.excludedPct.toFixed(1)}%)` : ''} ·
+            &quot;up/down&quot; is paper profit since they bought · tap a wallet for Solscan
+          </Text>
+        </View>
+      )}
+    </>
   )
 }

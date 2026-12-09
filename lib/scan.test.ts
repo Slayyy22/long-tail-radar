@@ -242,6 +242,7 @@ describe('sell-side checks', () => {
       now: NOW,
       holders: {
         realTop10Pct: 22,
+        real: [],
         excluded: [{ rank: 1, address: 'P', label: null, pct: 74 }],
         excludedPct: 74,
         pnl: null,

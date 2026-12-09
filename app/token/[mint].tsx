@@ -150,18 +150,19 @@ function TokenCase({ mint }: { mint: string }) {
   const loading = info.isLoading || pools.isLoading || (notToken && asPool.isLoading)
   // Ages are measured from when the data was fetched, which keeps rendering pure.
   const now = Math.floor(Math.max(pools.dataUpdatedAt, info.dataUpdatedAt, trades.dataUpdatedAt) / 1000)
+  const holders = topHolders.data
+    ? holderView(
+        topHolders.data,
+        (pools.data ?? []).map((p) => p.pool),
+      )
+    : null
   const scan = buildScan({
     info: info.data ?? null,
     pools: pools.data ?? [],
     trades: trades.data ?? [],
     now,
     exit: exit.data ?? null,
-    holders: topHolders.data
-      ? holderView(
-          topHolders.data,
-          (pools.data ?? []).map((p) => p.pool),
-        )
-      : null,
+    holders,
     mintAccount: mintAccount.data ?? null,
     market: market.data ?? null,
     early: trades.data ? earlyBuyers(trades.data, top?.createdAt ?? null, info.data?.developer ?? null) : null,
@@ -437,7 +438,15 @@ function TokenCase({ mint }: { mint: string }) {
             {tab === 'summary' ? (
               <SummaryPanel s={summary} />
             ) : tab === 'bots' ? (
-              <BotPanel a={bots} loading={trades.isLoading} early={early} />
+              <BotPanel
+                a={bots}
+                loading={trades.isLoading}
+                early={early}
+                holders={holders}
+                holdersLoading={topHolders.isLoading}
+                creator={info.data?.developer ?? null}
+                priceUsd={top?.priceUsd ?? null}
+              />
             ) : (
               <>
                 <SectionLabel right="worst first">PRE-FLIGHT</SectionLabel>

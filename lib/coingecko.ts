@@ -382,6 +382,10 @@ export interface TopHolder {
   address: string
   label: string | null
   pct: number
+  /** Tokens held (CoinGecko `amount`), when reported. */
+  amount?: number | null
+  /** Solscan page for the wallet (only https://solscan.io links are kept). */
+  explorerUrl?: string | null
   /** USD value of the position now. */
   valueUsd?: number | null
   /** Paper profit in USD and in percent of what was paid (computed from the USD fields). */
@@ -411,6 +415,9 @@ export function parseTopHolders(json: any): TopHolder[] {
       address: h.address,
       label: typeof h.label === 'string' && h.label ? h.label : null,
       pct,
+      amount: num(h.amount),
+      explorerUrl:
+        typeof h.explorer_url === 'string' && h.explorer_url.startsWith('https://solscan.io/') ? h.explorer_url : null,
       valueUsd,
       unrealizedUsd,
       unrealizedPct: pnlPct(valueUsd, unrealizedUsd),
