@@ -25,13 +25,15 @@ export const ROUTES: { re: RegExp; ttl: number }[] = [
   { re: /^\/onchain\/networks\/solana\/(new_pools|trending_pools)$/, ttl: 60 },
   // Pool screener (Analyst plan); the network is always forced to Solana below.
   { re: /^\/onchain\/pools\/megafilter$/, ttl: 60 },
+  // Pool search by name or ticker (copycat check); the network is always forced to Solana below.
+  { re: /^\/onchain\/search\/pools$/, ttl: 300 },
   { re: /^\/onchain\/simple\/networks\/solana\/token_price\/[1-9A-HJ-NP-Za-km-z,]{32,1400}$/, ttl: 30 },
 ]
 
 const ALLOWED_QUERY = new Set([
   "token", "aggregate", "limit", "before_timestamp", "currency", "include", "page", "duration",
   "trade_volume_in_usd_greater_than", "include_market_cap", "include_24hr_vol", "include_24hr_price_change", "holders",
-  "sort", "checks", "include_pnl_details",
+  "sort", "checks", "include_pnl_details", "query",
   // CoinGecko pool-screener (megafilter) filters: each value filter has _min/_max, count filters a _duration.
   ...["fdv_usd", "reserve_in_usd", "h24_volume_usd", "pool_created_hour", "tx_count", "buys", "sells",
     "holder_count", "top_10_holders_percentage", "price_change_percentage"].flatMap((k) => [`${k}_min`, `${k}_max`]),
@@ -39,6 +41,7 @@ const ALLOWED_QUERY = new Set([
 ])
 
 const MEGAFILTER = "/onchain/pools/megafilter"
+const SEARCH = "/onchain/search/pools"
 
 export function matchRoute(path: string) {
   return ROUTES.find((r) => r.re.test(path)) ?? null
@@ -48,6 +51,7 @@ function upstream(env: ProxyEnv, path: string, query: URLSearchParams): { url: s
   const q = new URLSearchParams()
   for (const [k, v] of query) if (ALLOWED_QUERY.has(k) && v.length <= 200) q.set(k, v)
   if (path === MEGAFILTER) q.set("networks", "solana")
+  if (path === SEARCH) q.set("network", "solana")
   const qs = q.toString() ? "?" + q : ""
   const headers: Record<string, string> = { accept: "application/json" }
   if (!env.COINGECKO_API_KEY) {

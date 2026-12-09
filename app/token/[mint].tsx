@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as Haptics from 'expo-haptics'
 import { router, useLocalSearchParams } from 'expo-router'
 import { ChevronLeft, Share2, ShieldAlert } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
+import { addRecent } from '@/lib/recent'
 import {
   ActivityIndicator,
   Pressable,
@@ -38,6 +39,7 @@ import {
   fetchTopHolders,
   fetchTrades,
   isMint,
+  tickerVerdict,
 } from '@/lib/coingecko'
 import { holderView } from '@/lib/holders'
 import { fetchMintAccount } from '@/lib/mint-account'
@@ -150,6 +152,14 @@ function TokenCase({ mint }: { mint: string }) {
   const loading = info.isLoading || pools.isLoading || (notToken && asPool.isLoading)
   // Ages are measured from when the data was fetched, which keeps rendering pure.
   const now = Math.floor(Math.max(pools.dataUpdatedAt, info.dataUpdatedAt, trades.dataUpdatedAt) / 1000)
+  // Copycat check: every Solana token with this ticker, from CoinGecko's pool search.
+  const tickerSym = info.data?.symbol ?? ''
+  const nameCheck = useQuery({
+    queryKey: ['ticker', tickerSym.toLowerCase()],
+    queryFn: () => tickerVerdict(tickerSym),
+    enabled: tickerSym.length > 0,
+    staleTime: 300_000,
+  })
   const holders = topHolders.data
     ? holderView(
         topHolders.data,
@@ -166,6 +176,7 @@ function TokenCase({ mint }: { mint: string }) {
     mintAccount: mintAccount.data ?? null,
     market: market.data ?? null,
     early: trades.data ? earlyBuyers(trades.data, top?.createdAt ?? null, info.data?.developer ?? null) : null,
+    name: nameCheck.data ? { mint, verdict: nameCheck.data } : null,
   })
   const warning = sellWarning(scan.signals)
   const bots = botActivity(trades.data ?? [], info.data?.developer ?? null)
@@ -198,6 +209,22 @@ function TokenCase({ mint }: { mint: string }) {
   const stepsDone = steps.filter(Boolean).length
   const scanDone = stepsDone === steps.length
   const finding = scanDone ? mainFinding(scan) : null
+
+  // Remember the finished scan for the Scan tab's history.
+  const qc = useQueryClient()
+  const saved = useRef(false)
+  useEffect(() => {
+    if (!scanDone || saved.current || !info.data) return
+    saved.current = true
+    addRecent({
+      mint,
+      symbol: info.data.symbol || mint.slice(0, 4),
+      danger: scan.danger,
+      caution: scan.caution,
+    })
+      .then((list) => qc.setQueryData(['recentScans'], list))
+      .catch(() => {})
+  }, [scanDone, info.data, mint, scan.danger, scan.caution, qc])
 
   // One haptic as the scan lands: a warning pattern if anything is red, a light tick otherwise.
   const buzzed = useRef(false)

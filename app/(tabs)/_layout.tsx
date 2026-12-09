@@ -1,15 +1,15 @@
 import { Tabs } from 'expo-router'
 import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs'
 import * as Haptics from 'expo-haptics'
-import { Radar, Shield, Wallet } from 'lucide-react-native'
+import { Radar, ScanLine, Shield, Wallet } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import { colors, fonts, radius } from '@/constants/theme'
 
-const ICONS = { radar: Radar, guard: Shield, wallet: Wallet } as const
-const LABELS: Record<string, string> = { radar: 'RADAR', guard: 'NIGHTWATCH', wallet: 'WALLET' }
+const ICONS = { radar: Radar, scan: ScanLine, guard: Shield, wallet: Wallet } as const
+const LABELS: Record<string, string> = { radar: 'RADAR', scan: 'SCAN', guard: 'NIGHTWATCH', wallet: 'WALLET' }
 type TabName = keyof typeof ICONS
 
-/** Floating three-tab bar: Radar, Nightwatch (the guard route), Wallet. Scan stays routable but hidden. */
+/** Floating four-tab bar: Radar, Scan, Nightwatch (the guard route), Wallet. */
 function RadarTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
   const visible = state.routes.filter((r) => r.name in ICONS)
 
@@ -56,7 +56,7 @@ function RadarTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
                   navigateToTab(route.key)
                 }
               }}
-              style={{ alignItems: 'center', gap: 3, minWidth: 72, paddingVertical: 6 }}
+              style={{ alignItems: 'center', gap: 3, minWidth: 64, paddingVertical: 6 }}
             >
               <Icon size={22} color={color} strokeWidth={1.6} />
               <Text style={{ color, fontFamily: fonts.monoMedium, fontSize: 10, letterSpacing: 1 }}>
@@ -77,9 +77,9 @@ export default function TabsLayout() {
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}
     >
       <Tabs.Screen name="radar" />
+      <Tabs.Screen name="scan" />
       <Tabs.Screen name="guard" />
       <Tabs.Screen name="wallet" />
-      <Tabs.Screen name="scan" options={{ href: null }} />
     </Tabs>
   )
 }

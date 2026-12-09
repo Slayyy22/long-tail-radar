@@ -21,11 +21,15 @@ export function ScreenHeader({ eyebrow, title, right }: { eyebrow: string; title
   )
 }
 
-export function SectionLabel({ children, right }: { children: string; right?: string }) {
+export function SectionLabel({ children, right }: { children: string; right?: ReactNode }) {
   return (
     <View style={[t.row, { justifyContent: 'space-between', paddingTop: 20, paddingBottom: 8 }]}>
       <Text style={t.label}>{children}</Text>
-      {right ? <Text style={[t.mono, { fontSize: 10, color: colors.textFaint }]}>{right}</Text> : null}
+      {typeof right === 'string' ? (
+        <Text style={[t.mono, { fontSize: 10, color: colors.textFaint }]}>{right}</Text>
+      ) : (
+        (right ?? null)
+      )}
     </View>
   )
 }

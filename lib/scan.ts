@@ -6,6 +6,7 @@ import type { HolderView } from '@/lib/holders'
 import type { MintAccount } from '@/lib/mint-account'
 import { EXIT_THRESHOLDS, ROUND_TRIP_SOL, type ExitCheck } from '@/lib/exit'
 import type { EarlyResult } from '@/lib/early'
+import { nameRole, type NameVerdict } from '@/lib/copycat'
 import { age, usd } from '@/lib/format'
 
 export type Status = 'ok' | 'caution' | 'danger' | 'unknown'
@@ -51,6 +52,8 @@ const SRC_JUPITER = 'Jupiter quote'
 const SRC_MINT = 'Solana mint account'
 const SRC_MARKET = 'CoinGecko token data'
 const SRC_HOLDERS = 'CoinGecko top holders'
+const SRC_SEARCH = 'CoinGecko pool search'
+const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`
 
 /** Token-2022 extensions that can trap holders, one signal each; a single all-clear when there are none. */
 export function token2022(m: MintAccount): Signal[] {
@@ -156,6 +159,8 @@ export interface ScanInput {
   market?: TokenMarket | null
   /** First-minute buyers of the main pool and what they did since; null while unknown. */
   early?: EarlyResult | null
+  /** Other Solana tokens with the same ticker and which one is the likely original; null while unknown. */
+  name?: { mint: string; verdict: NameVerdict } | null
 }
 
 export function buildScan({
@@ -169,6 +174,7 @@ export function buildScan({
   exit = null,
   market = null,
   early = null,
+  name = null,
 }: ScanInput): Scan {
   const s: Signal[] = []
   const add = (x: Signal) => s.push(x)
@@ -488,6 +494,32 @@ export function buildScan({
     })
   }
 
+  // Copycat check: same ticker as other Solana tokens.
+  const role = name ? nameRole(name.mint, name.verdict) : null
+  if (name && role && role !== 'unique') {
+    const v = name.verdict
+    const others = v.tokens.length - 1
+    const orig = v.original
+    add({
+      key: 'copycat',
+      label: 'Same name',
+      source: SRC_SEARCH,
+      status: role === 'copy' ? 'danger' : role === 'unclear' ? 'caution' : 'ok',
+      value:
+        role === 'copy'
+          ? 'Likely copy'
+          : role === 'original'
+            ? 'Likely original'
+            : `${others} other${others > 1 ? 's' : ''}`,
+      detail:
+        role === 'copy'
+          ? `${others} other Solana token${others > 1 ? 's' : ''} use the ticker ${v.symbol}. The likely original is ${short(orig!.mint)} (${v.reason}), not this one.`
+          : role === 'original'
+            ? `${others} other token${others > 1 ? 's' : ''} copy the ticker ${v.symbol}; this one looks like the original (${v.reason}).`
+            : `${others} other Solana token${others > 1 ? 's' : ''} use the ticker ${v.symbol}, and none is clearly the original. Check the address before buying.`,
+    })
+  }
+
   const count = (st: Status) => s.filter((x) => x.status === st).length
   const danger = count('danger'),
     caution = count('caution')
@@ -523,7 +555,10 @@ export function quickFlags(p: RadarPool, now: number, ignoreAge = false): { labe
   if (p.sellers1h > 0 && p.buyers1h > 0 && p.sellers1h > 2 * p.buyers1h)
     out.push({ label: 'more sellers', status: 'caution' })
   if (p.buyers1h >= 100 && p.sellers1h * 10 < p.buyers1h) out.push({ label: 'almost no sellers', status: 'caution' })
-  if (p.sameName)
+  if (p.nameRole === 'copy') out.push({ label: 'likely copycat', status: 'danger' })
+  else if (p.nameRole === 'original') {
+    // the likely original of a copied ticker: no flag
+  } else if (p.sameName)
     out.push({
       label: `same name as ${p.sameName} other token${p.sameName > 1 ? 's' : ''}`,
       status: 'caution',

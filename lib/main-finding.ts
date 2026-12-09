@@ -43,6 +43,7 @@ const PHRASES: [string, Phrase][] = [
     'transferFee',
     (s) => ({ big: s.value, text: 'fee is taken on every buy, sell and transfer.', bar: pctOf(s.value) }),
   ],
+  ['copycat', () => ({ big: 'Copy', text: 'another, older token uses this exact name.', bar: null })],
   ['sells', (s) => ({ big: s.value, text: 'recent trades were sales: hardly anyone is selling.', bar: null })],
   ['mint', () => ({ big: 'Mintable', text: 'someone can still print more of this token.', bar: null })],
   ['freeze', () => ({ big: 'Freezable', text: 'someone can freeze holders’ tokens.', bar: null })],

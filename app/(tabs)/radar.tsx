@@ -1,19 +1,9 @@
-import Clipboard from '@react-native-clipboard/clipboard'
 import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import * as Haptics from 'expo-haptics'
-import { ArrowRight, ClipboardPaste, ScanLine } from 'lucide-react-native'
+import { ArrowRight } from 'lucide-react-native'
 import { useState } from 'react'
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-} from 'react-native'
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Attribution } from '@/components/attribution'
 import { RadarScope } from '@/components/radar-scope'
@@ -32,7 +22,6 @@ import {
 import { age, pct, price, usd } from '@/lib/format'
 import { worstStatus } from '@/lib/radar-layout'
 import { quickFlags } from '@/lib/scan'
-import { extractMint } from '@/lib/scan-input'
 
 const openToken = (p: RadarPool) => router.push({ pathname: '/token/[mint]', params: { mint: p.mint, pool: p.pool } })
 
@@ -136,7 +125,6 @@ export default function RadarScreen() {
       </Text>
       <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 8 }]}>{note}</Text>
 
-      <ScanBar />
       <SectionLabel right={`${pools.length} pools`}>POOLS</SectionLabel>
     </View>
   )
@@ -222,95 +210,6 @@ function Chip({
         {label}
       </Text>
     </Pressable>
-  )
-}
-
-/** Paste box: an address or a link that contains one opens the token screen. */
-function ScanBar() {
-  const [text, setText] = useState('')
-  const [error, setError] = useState('')
-
-  const go = (raw: string) => {
-    const mint = extractMint(raw.trim())
-    if (!mint) {
-      setError('No Solana token address found in that text.')
-      return
-    }
-    setError('')
-    setText('')
-    router.push({ pathname: '/token/[mint]', params: { mint } })
-  }
-
-  return (
-    <View style={{ paddingTop: 12, gap: 6 }}>
-      <View
-        style={[
-          t.row,
-          {
-            gap: 10,
-            height: 50,
-            paddingLeft: 14,
-            paddingRight: 6,
-            borderRadius: 14,
-            backgroundColor: colors.card,
-            borderWidth: 1,
-            borderColor: error ? colors.dangerBorder : colors.cardBorder,
-          },
-        ]}
-      >
-        <ScanLine size={18} color={colors.textFaint} strokeWidth={1.6} />
-        <TextInput
-          value={text}
-          onChangeText={(v) => {
-            setText(v)
-            if (error) setError('')
-          }}
-          placeholder="Paste mint, pump.fun or DexScreener link"
-          placeholderTextColor={colors.textFaint}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          onSubmitEditing={() => go(text)}
-          accessibilityLabel="Token address or link"
-          style={{ flex: 1, color: colors.text, fontFamily: fonts.regular, fontSize: 13, paddingVertical: 0 }}
-        />
-        {text ? (
-          <Pressable
-            onPress={() => go(text)}
-            accessibilityRole="button"
-            style={{
-              height: 38,
-              paddingHorizontal: 14,
-              borderRadius: 10,
-              backgroundColor: colors.accentSoft,
-              justifyContent: 'center',
-            }}
-          >
-            <Text style={{ color: colors.accent, fontFamily: fonts.monoBold, fontSize: 12 }}>SCAN</Text>
-          </Pressable>
-        ) : (
-          <Pressable
-            onPress={async () => {
-              const clip = await Clipboard.getString()
-              setText(clip)
-              go(clip)
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Paste from clipboard and scan"
-            style={[
-              t.row,
-              { gap: 6, height: 38, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.accentSoft },
-            ]}
-          >
-            <ClipboardPaste size={15} color={colors.accent} strokeWidth={1.8} />
-            <Text style={{ color: colors.accent, fontFamily: fonts.monoBold, fontSize: 12 }}>PASTE</Text>
-          </Pressable>
-        )}
-      </View>
-      {error ? (
-        <Text style={{ color: colors.dangerText, fontFamily: fonts.regular, fontSize: 12 }}>{error}</Text>
-      ) : null}
-    </View>
   )
 }
 

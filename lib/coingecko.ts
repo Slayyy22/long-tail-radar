@@ -2,6 +2,7 @@
 // The parsers are plain functions so they can be tested without a network.
 
 import { BACKEND_URL, NETWORK } from '@/constants/radar-config'
+import { candidates, nameRole, nameVerdict, tickerKey, type NameRole, type NameVerdict } from '@/lib/copycat'
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 export const isMint = (s: string) => BASE58.test(s)
@@ -66,6 +67,10 @@ export interface RadarPool {
   coingeckoId?: string | null
   /** How many other tokens on the screener use the same ticker (copycats share famous names). */
   sameName?: number
+  /** Copycat check: this token is the likely original of its ticker, or a likely copy of another mint. */
+  nameRole?: NameRole
+  /** Why the original was picked (shown with the flag). */
+  nameReason?: string | null
 }
 
 export function parseRadarPools(json: any): RadarPool[] {
@@ -231,7 +236,35 @@ export async function fetchRadar(mode: RadarMode, guards: RadarGuard[] = []): Pr
         ? parseRadarPools(await get('/new_pools', { include: 'base_token' }))
         : parseRadarPools(await get('/trending_pools', { include: 'base_token', duration: '1h' }))
   }
-  return onePerToken(markSameName(pools)).slice(0, 24)
+  return onePerToken(await checkNames(markSameName(pools))).slice(0, 24)
+}
+
+/** Solana pools whose token matches a name or ticker (CoinGecko pool search). */
+export async function searchPools(query: string): Promise<RadarPool[]> {
+  return parseRadarPools(await get('/search/pools', { query, include: 'base_token' }, false))
+}
+
+/** All Solana tokens sharing this ticker, from CoinGecko's search plus any pools already in hand. */
+export async function tickerVerdict(symbol: string, known: RadarPool[] = []): Promise<NameVerdict> {
+  const found = await searchPools(symbol).catch(() => [] as RadarPool[])
+  return nameVerdict(symbol, candidates(symbol, [...known, ...found]))
+}
+
+/** For tickers that appear more than once on the radar, look up the likely original and mark the copies. */
+async function checkNames(pools: RadarPool[]): Promise<RadarPool[]> {
+  const dup = [...new Set(pools.filter((p) => p.sameName).map((p) => tickerKey(p.symbol)))].slice(0, 6)
+  if (!dup.length) return pools
+  const verdicts = new Map<string, NameVerdict>()
+  await Promise.all(
+    dup.map(async (k) => {
+      const sym = pools.find((p) => tickerKey(p.symbol) === k)!.symbol
+      verdicts.set(k, await tickerVerdict(sym, pools))
+    }),
+  )
+  return pools.map((p) => {
+    const v = verdicts.get(tickerKey(p.symbol))
+    return v ? { ...p, nameRole: nameRole(p.mint, v), nameReason: v.reason } : p
+  })
 }
 
 // ---------------------------------------------------------------- token info (security, holders)

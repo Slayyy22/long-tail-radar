@@ -302,4 +302,36 @@ describe('sell-side checks', () => {
     const inflated = quickFlags({ ...p, liquidityUsd: 150_000, volume1h: 5_900_000, buyers1h: 22, sellers1h: 21 }, NOW)
     expect(inflated.map((f) => f.label)).toContain('volume looks inflated')
   })
+
+  it('flags a likely copycat and names the original', () => {
+    const tok = (mint: string, createdAt: number, coingeckoId: string | null = null) => ({
+      mint,
+      symbol: 'RUMORS',
+      coingeckoId,
+      createdAt,
+      liquidityUsd: 1,
+    })
+    const verdict = {
+      symbol: 'RUMORS',
+      tokens: [tok('ORIGxxxxxxxx1111', NOW - 9e5, 'rumors'), tok('COPYxxxxxxxx2222', NOW - 3600)],
+      original: tok('ORIGxxxxxxxx1111', NOW - 9e5, 'rumors'),
+      reason: 'listed on CoinGecko',
+    }
+    const s = buildScan({
+      info: info(),
+      pools: [pool],
+      trades: [],
+      now: NOW,
+      name: { mint: 'COPYxxxxxxxx2222', verdict },
+    })
+    expect(s.signals.find((x) => x.key === 'copycat')).toMatchObject({ status: 'danger', value: 'Likely copy' })
+    const o = buildScan({
+      info: info(),
+      pools: [pool],
+      trades: [],
+      now: NOW,
+      name: { mint: 'ORIGxxxxxxxx1111', verdict },
+    })
+    expect(o.signals.find((x) => x.key === 'copycat')).toMatchObject({ status: 'ok', value: 'Likely original' })
+  })
 })

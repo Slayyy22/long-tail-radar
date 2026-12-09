@@ -73,6 +73,14 @@ describe("handleProxy", () => {
     expect(u.searchParams.has("evil")).toBe(false)
   })
 
+  it("forwards pool search for Solana only", async () => {
+    const { seen } = await call({ COINGECKO_API_KEY: "secret" }, "/onchain/search/pools?query=RUMORS&network=eth&include=base_token")
+    const u = new URL(seen!.url)
+    expect(u.pathname).toBe("/api/v3/onchain/search/pools")
+    expect(u.searchParams.get("query")).toBe("RUMORS")
+    expect(u.searchParams.get("network")).toBe("solana")
+  })
+
   it("refuses paths outside the allow-list without calling upstream", async () => {
     const { res, seen } = await call({ COINGECKO_API_KEY: "secret" }, "/coins/list")
     expect(res.status).toBe(404)
