@@ -47,7 +47,7 @@ const CONTROL_LABEL: Record<string, (s: Signal) => string> = {
   hookAuthority: () => 'HOOK SWITCH',
 }
 
-function controlsCell(signals: Signal[]): Cell {
+export function controlsCell(signals: Signal[]): Cell {
   const NONE: Cell = { key: 'authority', label: 'Controls', value: NO_DATA, status: 'unknown' }
   const mint = pick(signals, 'mint')
   const freeze = pick(signals, 'freeze')

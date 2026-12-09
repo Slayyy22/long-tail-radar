@@ -80,7 +80,7 @@ export function SummaryPanel({ s }: { s: Summary }) {
 
       <Text style={[t.dim, { fontSize: 12, marginTop: 14, lineHeight: 17 }]}>{s.footer}</Text>
       <Text style={[t.mono, { fontSize: 10, color: colors.textFaint, marginTop: 6 }]}>
-        Details and sources: Pre-flight and Bot activity tabs.
+        Details and sources: the Checklist and Trading tabs.
       </Text>
     </View>
   )
