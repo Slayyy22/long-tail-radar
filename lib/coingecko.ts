@@ -391,6 +391,9 @@ export interface TopHolder {
   /** Paper profit in USD and in percent of what was paid (computed from the USD fields). */
   unrealizedUsd?: number | null
   unrealizedPct?: number | null
+  /** Profit already taken by selling, in USD, and the average price paid. */
+  realizedUsd?: number | null
+  avgBuyUsd?: number | null
   buys?: number | null
   sells?: number | null
 }
@@ -421,6 +424,8 @@ export function parseTopHolders(json: any): TopHolder[] {
       valueUsd,
       unrealizedUsd,
       unrealizedPct: pnlPct(valueUsd, unrealizedUsd),
+      realizedUsd: num(h.realized_pnl_usd),
+      avgBuyUsd: num(h.average_buy_price_usd),
       buys: num(h.total_buy_count),
       sells: num(h.total_sell_count),
     })

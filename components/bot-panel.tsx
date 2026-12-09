@@ -3,7 +3,7 @@ import { RiskCell, SectionLabel, Tag } from '@/components/ui'
 import { colors, fonts, statusColor, t } from '@/constants/theme'
 import { BOT_THRESHOLDS, type BotActivity } from '@/lib/bot-activity'
 import type { EarlyResult } from '@/lib/early'
-import { age, shortAddress, usd } from '@/lib/format'
+import { age, price, shortAddress, usd } from '@/lib/format'
 import type { HolderView } from '@/lib/holders'
 import type { Status } from '@/lib/scan'
 
@@ -226,6 +226,8 @@ function TopHolders({
           {list.map((h, i) => {
             const amount = h.amount ?? (h.valueUsd != null && priceUsd ? h.valueUsd / priceUsd : null)
             const isCreator = !!creator && h.address === creator
+            const total =
+              h.realizedUsd == null && h.unrealizedUsd == null ? null : (h.realizedUsd ?? 0) + (h.unrealizedUsd ?? 0)
             return (
               <Pressable
                 key={h.address}
@@ -262,15 +264,21 @@ function TopHolders({
                     {amount != null ? `${tokens(amount)} tokens` : 'amount n/a'}
                     {h.valueUsd != null ? ` · worth ${usd(h.valueUsd)}` : ''}
                   </Text>
-                  {h.unrealizedPct != null ? (
-                    <Text style={[t.mono, { fontSize: 11, color: colors.textDim }]}>
-                      {h.unrealizedPct >= 0 ? 'up ' : 'down '}
-                      {Math.abs(h.unrealizedPct) >= 1000
-                        ? `${(Math.abs(h.unrealizedPct) / 100).toFixed(0)}×`
-                        : `${Math.abs(h.unrealizedPct).toFixed(0)}%`}
-                    </Text>
-                  ) : null}
+                  {total != null ? <Text style={[t.monoBold, { fontSize: 12 }]}>PnL {signed(total)}</Text> : null}
                 </View>
+                {total != null ? (
+                  <View style={[t.row, { gap: 10 }]}>
+                    <View style={{ width: 18 }} />
+                    <Text style={[t.mono, { fontSize: 10, color: colors.textDim, flex: 1 }]} numberOfLines={2}>
+                      {h.realizedUsd ? `taken out ${signed(h.realizedUsd)}` : ''}
+                      {h.realizedUsd && h.unrealizedUsd != null ? ' · ' : ''}
+                      {h.unrealizedUsd != null
+                        ? `on paper ${signed(h.unrealizedUsd)}${h.unrealizedPct != null ? ` (${h.unrealizedPct >= 0 ? 'up' : 'down'} ${times(h.unrealizedPct)})` : ''}`
+                        : ''}
+                      {h.avgBuyUsd != null ? ` · avg buy ${price(h.avgBuyUsd)}` : ''}
+                    </Text>
+                  </View>
+                ) : null}
                 {(h.sells ?? 0) > 0 ? (
                   <View style={[t.row, { gap: 10 }]}>
                     <View style={{ width: 18 }} />
@@ -285,11 +293,18 @@ function TopHolders({
           })}
           <Text style={[t.mono, { fontSize: 9, color: '#56706a' }]}>
             SOURCE · CoinGecko top holders · pools and curve accounts left out
-            {holders?.excluded.length ? ` (${holders.excluded.length}, ${holders.excludedPct.toFixed(1)}%)` : ''} ·
-            &quot;up/down&quot; is paper profit since they bought · tap a wallet for Solscan
+            {holders?.excluded.length ? ` (${holders.excluded.length}, ${holders.excludedPct.toFixed(1)}%)` : ''} · PnL
+            = profit taken out by selling + profit on paper still held · tap a wallet for Solscan
           </Text>
         </View>
       )}
     </>
   )
+}
+
+const signed = (v: number) => `${v >= 0 ? '+' : '−'}${usd(Math.abs(v))}`
+/** 240% or, past 1000%, 24×. */
+const times = (pct: number) => {
+  const a = Math.abs(pct)
+  return a >= 1000 ? `${(a / 100).toFixed(0)}×` : `${a.toFixed(0)}%`
 }
